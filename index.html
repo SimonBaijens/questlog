@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <title>QuestLog</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="referrer" content="no-referrer" />
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#1a1228" />
+
+  <!-- iOS: fullscreen "app" gedrag + icoon -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="QuestLog" />
+  <link rel="apple-touch-icon" href="icons/icon-180.png" />
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Hoek-ornamenten (decoratief) -->
+  <div class="ornaments" aria-hidden="true">
+    <span class="corner tl"></span><span class="corner tr"></span>
+    <span class="corner bl"></span><span class="corner br"></span>
+  </div>
+  <div class="scanlines" aria-hidden="true"></div>
+
+  <div id="app">
+    <header class="topbar">
+      <button id="menuBtn" class="pixel-btn small" title="Menu" aria-label="Menu">☰</button>
+      <div class="banner"><h1 class="title" id="appTitle">QuestLog</h1></div>
+    </header>
+    <div class="divider" aria-hidden="true"></div>
+
+    <!-- Backup-herinnering (rustig, wegklikbaar) -->
+    <div id="backupTip" class="backup-tip hidden">
+      <span class="bt-msg">📜 Tip: maak even een backup van je gegevens.</span>
+      <span class="bt-actions">
+        <button id="backupNow" class="pixel-btn small">Exporteren</button>
+        <button id="backupDismiss" class="pixel-btn small" aria-label="Sluiten">✕</button>
+      </span>
+    </div>
+
+    <!-- ===== PAGINA: QUESTS ===== -->
+    <section id="page-quests" class="page">
+    <!-- Nieuwe quest -->
+    <form id="newForm" class="new-quest" autocomplete="off">
+      <input id="newInput" type="text" placeholder="Nieuwe quest...  (of  Questline: tekst)" maxlength="140" />
+      <button type="submit" class="pixel-btn add" aria-label="Toevoegen">+</button>
+    </form>
+
+    <!-- Tabs -->
+    <nav class="tabs" id="tabs">
+      <button class="tab active" data-status="active">⚔ Actief <span class="count" data-count="active">0</span></button>
+      <button class="tab" data-status="open">📜 Open <span class="count" data-count="open">0</span></button>
+      <button class="tab" data-status="done">🏆 Voltooid <span class="count" data-count="done">0</span></button>
+    </nav>
+
+    <div id="searchBar" class="searchbar hidden">
+      <input id="searchInput" type="text" placeholder="Zoek in quests..." maxlength="60" />
+    </div>
+
+    <!-- Questlijst -->
+    <main id="list" class="list" aria-live="polite"></main>
+    </section>
+
+    <!-- ===== PAGINA: JOURNAL ===== -->
+    <section id="page-journal" class="page hidden">
+      <form id="journalForm" class="new-quest journal-new" autocomplete="off">
+        <textarea id="journalInput" rows="3" maxlength="4000"
+          placeholder="Hoe was je dag? Wat speelt er door je hoofd..."></textarea>
+        <button type="submit" class="pixel-btn add" aria-label="Opslaan">+</button>
+      </form>
+      <div id="journalMoodRow" class="mood-row" aria-label="Stemming"></div>
+      <main id="journalList" class="list" aria-live="polite"></main>
+    </section>
+
+    <!-- ===== PAGINA: KARAKTER ===== -->
+    <section id="page-character" class="page hidden">
+      <main id="characterPage" class="list" aria-live="polite"></main>
+    </section>
+
+    <!-- ===== PAGINA: ANGSTLADDER ===== -->
+    <section id="page-ladder" class="page hidden">
+      <form id="ladderForm" class="new-quest" autocomplete="off">
+        <input id="ladderInput" type="text" placeholder="Iets wat je spannend vindt..." maxlength="140" />
+        <button type="submit" class="pixel-btn add" aria-label="Toevoegen">+</button>
+      </form>
+      <div class="ladder-tools">
+        <button id="ladderEditBtn" class="tool" title="Bewerken (volgorde / verwijder)" aria-label="Bewerken">✏️ schikken</button>
+      </div>
+      <main id="ladderList" class="list" aria-live="polite"></main>
+    </section>
+
+    <!-- Menu (export/import) -->
+    <div id="menu" class="menu hidden">
+      <div class="menu-panel pixel-frame">
+        <h2 class="menu-title">Menu</h2>
+        <button id="themeBtn" class="pixel-btn wide">🎭 Thema: <span id="themeName">Westeros</span></button>
+        <button id="fontBtn" class="pixel-btn wide">🔠 Tekstgrootte: <span id="fontName">Normaal</span></button>
+        <button id="qlBtn" class="pixel-btn wide">🏳 Questlines & sigils</button>
+        <button id="exportBtn" class="pixel-btn wide">⬇ Backup exporteren</button>
+        <button id="importBtn" class="pixel-btn wide">⬆ Backup importeren</button>
+        <input id="importFile" type="file" accept="application/json,.json" hidden />
+        <button id="clearDone" class="pixel-btn wide danger">🗑 Wis voltooide quests</button>
+        <button id="closeMenu" class="pixel-btn wide">Sluiten</button>
+        <p class="menu-hint">Alles staat alleen op dit toestel. Maak af en toe een backup.</p>
+      </div>
+    </div>
+
+    <!-- Onderbalk: gereedschap (alleen Quests) + pagina-navigatie -->
+    <div class="bottombar">
+      <div class="qtools" id="qtools">
+        <button id="searchBtn" class="tool" title="Zoeken" aria-label="Zoeken">🔍</button>
+        <button id="sortBtn" class="tool" title="Sorteren">⇅ <span id="sortName">Handmatig</span></button>
+        <button id="editBtn" class="tool" title="Bewerken (herorden / terug / verwijder)" aria-label="Bewerken">✏️</button>
+      </div>
+      <nav class="bottomnav" id="bottomnav" aria-label="Pagina's">
+        <button class="navbtn active" data-page="quests"><span class="navico">⚔</span><span class="navlbl">Quests</span></button>
+        <button class="navbtn" data-page="journal"><span class="navico">📖</span><span class="navlbl">Journal</span></button>
+        <button class="navbtn" data-page="character"><span class="navico">🧝</span><span class="navlbl">Karakter</span></button>
+        <button class="navbtn" data-page="ladder"><span class="navico">🪜</span><span class="navlbl">Ladder</span></button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Questline-beheer: eigen sigil (emoji) + titel -->
+  <div id="qlManager" class="menu hidden">
+    <div class="menu-panel pixel-frame">
+      <h2 class="menu-title">Questlines</h2>
+      <div id="qlList" class="ql-manager"></div>
+      <p class="menu-hint">Tik op het sigil-veld en kies een emoji van je eigen toetsenbord ("wis" = geen icoon). Titel wijzigen hernoemt de questline overal.</p>
+      <button id="closeQl" class="pixel-btn wide">Sluiten</button>
+    </div>
+  </div>
+
+  <!-- Quest voltooid! animatie -->
+  <div id="questComplete" class="quest-complete" aria-hidden="true">
+    <div class="qc-card">
+      <div class="qc-burst"></div>
+      <div class="qc-spark s1">✦</div><div class="qc-spark s2">✦</div>
+      <div class="qc-spark s3">✦</div><div class="qc-spark s4">✦</div>
+      <div class="qc-text">QUEST<br>VOLTOOID</div>
+      <div class="qc-sub">▶ druk verder ◀</div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

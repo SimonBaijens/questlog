@@ -1,0 +1,13 @@
+# OS-rommel
+.DS_Store
+Thumbs.db
+
+# Logs en tijdelijke bestanden
+*.log
+*.tmp
+
+# Build-/distributiebundel (wordt opnieuw gegenereerd)
+questlog.zip
+
+# Netlify (niet meer in gebruik, hosting loopt via GitHub Pages)
+.netlify/
