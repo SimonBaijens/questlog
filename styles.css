@@ -722,6 +722,18 @@ body[data-page="quests"] #app { padding-bottom: calc(112px + env(safe-area-inset
   border: none; background: transparent; cursor: pointer; padding: 0 8px;
 }
 
+/* Questline kiezen per quest (bewerkmodus) */
+.q-line { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.q-line-label { flex: none; font-size: calc(12px * var(--fscale)); line-height: 1; color: var(--ink-dim); }
+.q-line-select {
+  flex: 1; min-width: 0; font-family: inherit;
+  font-size: calc(9px * var(--fscale)); color: var(--ink);
+  background: var(--bg2); border: none; padding: 7px 8px; cursor: pointer;
+  box-shadow: inset 2px 2px 0 0 var(--border), 0 0 0 1px var(--gold-d);
+  -webkit-appearance: none; appearance: none;
+}
+.q-line-select:focus { outline: 2px solid var(--gold); }
+
 /* =====================================================================
    STEMMING-KIEZER (journal)
    ===================================================================== */
@@ -780,7 +792,8 @@ body[data-page="quests"] #app { padding-bottom: calc(112px + env(safe-area-inset
 [data-theme="oblivion"] .mood-btn,
 [data-theme="oblivion"] .bf-seg,
 [data-theme="oblivion"] .char-kv-input,
-[data-theme="oblivion"] .sub-add input { border-radius: 6px; }
+[data-theme="oblivion"] .sub-add input,
+[data-theme="oblivion"] .q-line-select { border-radius: 6px; }
 [data-theme="oblivion"] .bf-label { font-size: calc(12px * var(--fscale)); }
 
 /* =====================================================================

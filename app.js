@@ -214,6 +214,36 @@ function editQuest(id, newText) {
   save();
 }
 
+/* ---- Questline van een quest wijzigen ---- */
+// Nieuwe namen volgen dezelfde spelregels als "Naam: quest":
+// letters/cijfers/spaties, max 18 tekens.
+function cleanTag(raw) {
+  return (raw || "").replace(/[^A-Za-z0-9 ]/g, " ").replace(/\s+/g, " ").trim().slice(0, 18).trim();
+}
+
+// tag is hier al een bestaande questline-naam of een opgeschoonde nieuwe naam
+function setQuestTag(id, tag) {
+  const pos = quests.findIndex(x => x.id === id);
+  if (pos < 0) return;
+  const q = quests[pos];
+  tag = (tag || "").trim();
+  if (tag === (q.tag || "")) { render(); return; }
+  q.tag = tag;
+  // Verplaats de quest naar zijn nieuwe groep, zodat hij in de lijst ook echt
+  // onder die questline-kop komt te staan (groepen zijn opeenvolgende quests).
+  quests.splice(pos, 1);
+  let at = -1;
+  if (tag) {
+    for (let i = 0; i < quests.length; i++) {
+      if (quests[i].status === q.status && (quests[i].tag || "") === tag) at = i;
+    }
+  }
+  if (at >= 0) quests.splice(at + 1, 0, q);
+  else quests.splice(Math.min(pos, quests.length), 0, q);
+  save();
+  render();
+}
+
 /* ---- Subtaken (stappen binnen een quest) ---- */
 function addSubtask(qid, text) {
   const q = quests.find(x => x.id === qid);
@@ -415,6 +445,54 @@ function renderQuestlineHeader(line) {
   return h;
 }
 
+const NEW_LINE_VALUE = "\u0000new";   // sentinel: "nieuwe questline..." in de keuzelijst
+
+function renderQuestlinePicker(q) {
+  const row = document.createElement("div");
+  row.className = "q-line";
+
+  const label = document.createElement("span");
+  label.className = "q-line-label";
+  label.textContent = "\u{1F3F3}";
+  label.title = "Questline";
+
+  const sel = document.createElement("select");
+  sel.className = "q-line-select";
+  sel.setAttribute("aria-label", "Questline van deze quest");
+
+  const none = document.createElement("option");
+  none.value = "";
+  none.textContent = "\u2014 losse quest \u2014";
+  sel.appendChild(none);
+
+  for (const line of getQuestlines()) {
+    const opt = document.createElement("option");
+    opt.value = line;
+    opt.textContent = (sigilsMap[line] ? sigilsMap[line] + " " : "") + line;
+    sel.appendChild(opt);
+  }
+
+  const mk = document.createElement("option");
+  mk.value = NEW_LINE_VALUE;
+  mk.textContent = "+ nieuwe questline...";
+  sel.appendChild(mk);
+
+  sel.value = q.tag || "";
+  sel.addEventListener("change", () => {
+    if (sel.value === NEW_LINE_VALUE) {
+      const name = cleanTag(prompt("Naam van de nieuwe questline:", ""));
+      if (!name) { sel.value = q.tag || ""; return; }
+      setQuestTag(q.id, name);
+    } else {
+      setQuestTag(q.id, sel.value);
+    }
+  });
+
+  row.appendChild(label);
+  row.appendChild(sel);
+  return row;
+}
+
 function renderQuest(q, reorderable) {
   const el = document.createElement("div");
   el.className = "quest" + (q.status === "done" ? " done" : "");
@@ -504,6 +582,12 @@ function renderQuest(q, reorderable) {
       sbox.appendChild(addf);
     }
     body.appendChild(sbox);
+  }
+
+  // Questline kiezen (alleen in bewerkmodus): hang de quest onder een andere
+  // questline, haal hem los, of maak ter plekke een nieuwe questline aan.
+  if (editMode) {
+    body.appendChild(renderQuestlinePicker(q));
   }
 
   const actions = document.createElement("div");
