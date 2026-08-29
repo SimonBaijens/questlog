@@ -36,16 +36,17 @@ const THEMES = [
   { id: "oblivion",  name: "Oblivion" },
 ];
 const THEME_KEY = "questlog.theme";
+const DEFAULT_THEME = "oblivion";   // thema bij een verse start
 
 function applyTheme(id) {
   document.documentElement.setAttribute("data-theme", id);
-  const t = THEMES.find(x => x.id === id) || THEMES[0];
+  const t = THEMES.find(x => x.id === id) || THEMES.find(x => x.id === DEFAULT_THEME);
   const label = document.getElementById("themeName");
   if (label) label.textContent = t.name;
   try { localStorage.setItem(THEME_KEY, id); } catch (e) {}
 }
 function cycleTheme() {
-  const cur = localStorage.getItem(THEME_KEY) || THEMES[0].id;
+  const cur = localStorage.getItem(THEME_KEY) || DEFAULT_THEME;
   const i = THEMES.findIndex(x => x.id === cur);
   applyTheme(THEMES[(i + 1) % THEMES.length].id);
   render();   // sigil-set kan per thema verschillen
@@ -634,7 +635,7 @@ function exportData() {
     character,
     ladder,
     sigils: sigilsMap,
-    theme: localStorage.getItem(THEME_KEY) || THEMES[0].id,
+    theme: localStorage.getItem(THEME_KEY) || DEFAULT_THEME,
     fscale: localStorage.getItem(FSCALE_KEY) || "m",
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
@@ -1374,7 +1375,7 @@ if ("serviceWorker" in navigator) {
 }
 
 /* ---- Start ---- */
-applyTheme(localStorage.getItem(THEME_KEY) || THEMES[0].id);
+applyTheme(localStorage.getItem(THEME_KEY) || DEFAULT_THEME);
 applyFontSize(localStorage.getItem(FSCALE_KEY) || "m");
 loadSort();
 loadSigils();
