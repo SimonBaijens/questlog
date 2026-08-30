@@ -1,5 +1,5 @@
 /* QuestLog service worker — offline caching */
-const CACHE = "questlog-v23";
+const CACHE = "questlog-v24";
 const SIGIL_NAMES = ["tower","flame","moon","star","tree","key","sword","crown","shield","sun","droplet"];
 const SIGILS = [
   ...SIGIL_NAMES.map((s) => `icons/sigils/${s}.png`),
@@ -21,8 +21,12 @@ const ASSETS = [
 self.addEventListener("install", (e) => {
   e.waitUntil(
     caches.open(CACHE).then((c) =>
-      // elk asset apart, zodat 1 ontbrekend bestand (bv. font) de rest niet breekt
-      Promise.allSettled(ASSETS.map((url) => c.add(url)))
+      // elk asset apart, zodat 1 ontbrekend bestand (bv. font) de rest niet
+      // breekt. no-store, anders vult de browser de verse cache met oude
+      // bestanden uit zijn eigen HTTP-cache.
+      Promise.allSettled(ASSETS.map((url) =>
+        fetch(new Request(url, { cache: "no-store" })).then((res) => c.put(url, res))
+      ))
     )
   );
   self.skipWaiting();
@@ -54,7 +58,9 @@ self.addEventListener("fetch", (e) => {
 
   if (isAppFile(e.request)) {
     e.respondWith(
-      fetch(e.request).then((res) => {
+      // no-store: anders beantwoordt de browser deze fetch uit zijn eigen
+      // HTTP-cache en zie je alsnog de vorige versie.
+      fetch(new Request(e.request.url, { cache: "no-store" })).then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
         return res;
