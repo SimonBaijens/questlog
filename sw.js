@@ -1,5 +1,5 @@
 /* QuestLog service worker — offline caching */
-const CACHE = "questlog-v19";
+const CACHE = "questlog-v20";
 const SIGIL_NAMES = ["tower","flame","moon","star","tree","key","sword","crown","shield","sun","droplet"];
 const SIGILS = [
   ...SIGIL_NAMES.map((s) => `icons/sigils/${s}.png`),
@@ -37,8 +37,35 @@ self.addEventListener("activate", (e) => {
   self.clients.claim();
 });
 
+// De app zelf (pagina, css, js, manifest) halen we eerst van het net, zodat een
+// nieuwe versie meteen zichtbaar is; lukt dat niet, dan de cache — offline werkt
+// dus gewoon door. Fonts en iconen andersom: eerst de cache, want die veranderen
+// bijna nooit en zijn zwaar.
+const FRESH = ["index.html", "styles.css", "app.js", "manifest.webmanifest"];
+
+function isAppFile(req) {
+  if (req.mode === "navigate") return true;
+  const path = new URL(req.url).pathname;
+  return FRESH.some((f) => path.endsWith("/" + f));
+}
+
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
+
+  if (isAppFile(e.request)) {
+    e.respondWith(
+      fetch(e.request).then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => {});
+        return res;
+      }).catch(() =>
+        // offline: de opgeslagen versie, en voor een paginabezoek index.html
+        caches.match(e.request).then((c) => c || caches.match("index.html"))
+      )
+    );
+    return;
+  }
+
   e.respondWith(
     caches.match(e.request).then((cached) => {
       return cached || fetch(e.request).then((res) => {
