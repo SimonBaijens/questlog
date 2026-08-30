@@ -1,11 +1,11 @@
 ﻿/* ===== QuestLog ===== */
 const STORAGE_KEY = "questlog.v1";
 const SIGIL_KEY = "questlog.sigils";    // { questline-naam: emoji }
-const JOURNAL_KEY = "questlog.journal"; // dagboek-entries
-const CHAR_KEY = "questlog.character";  // heldenblad
-const LADDER_KEY = "questlog.ladder";   // angstladder (exposure-ladder)
+const DAILY_KEY = "questlog.daily";     // lijstje voor vandaag
+// Sleutels van verwijderde onderdelen (journal, karakter, angstladder en de
+// oude sorteerkeuze); worden bij het opstarten eenmalig opgeruimd.
+const OUDE_KEYS = ["questlog.journal", "questlog.character", "questlog.ladder", "questlog.sort"];
 const PAGE_KEY = "questlog.page";       // laatst geopende pagina
-const SORT_KEY = "questlog.sort";       // sorteermodus per tab
 const EXPORT_KEY = "questlog.lastexport";
 const FIRSTUSE_KEY = "questlog.firstuse";
 const SNOOZE_KEY = "questlog.backupsnooze";
@@ -24,7 +24,6 @@ let quests = [];
 let sigilsMap = {};            // eigen emoji-sigils per questline
 let currentTab = "active";
 let uid = Date.now();
-let sortMode = { active: "manual", open: "manual", done: "recent" };
 let searchQuery = "";
 let editMode = false;   // toont herorden/terug/verwijder-knoppen pas als 'aan'
 
@@ -294,8 +293,7 @@ function render() {
   document.querySelector('[data-count="open"]').textContent = countByStatus("open");
   document.querySelector('[data-count="done"]').textContent = countByStatus("done");
 
-  updateSortLabel();
-  const mode = sortMode[currentTab] || "manual";
+  const mode = sortModeFor(currentTab);
   const reorderable = (editMode && mode === "manual" && !searchQuery);
 
   const items = quests.filter(q => q.status === currentTab && matchesSearch(q));
@@ -326,7 +324,7 @@ function render() {
     }
     const group = document.createElement("div");
     group.className = "ql-group";
-    group.appendChild(renderQuestlineHeader(tag));
+    group.appendChild(renderQuestlineHeader(tag, reorderable));
     while (i < ordered.length && (ordered[i].tag || "") === tag) {
       group.appendChild(renderQuest(ordered[i], reorderable));
       i++;
@@ -385,23 +383,51 @@ function moveInOrder(id, dir) {
   render();
 }
 
-/* ---- Sorteren (modus per tab) ---- */
-const SORT_OPTIONS = { active: ["manual", "questline"], open: ["manual", "questline"], done: ["recent", "questline"] };
-const SORT_LABEL = { manual: "Handmatig", questline: "Questline", recent: "Laatst voltooid" };
-function loadSort() {
-  try { const r = localStorage.getItem(SORT_KEY); if (r) Object.assign(sortMode, JSON.parse(r)); } catch (e) {}
+/* ---- Hele questlines verplaatsen ---- */
+// De lijst bestaat uit blokken: een reeks opeenvolgende quests met dezelfde
+// questline, of een losse quest (die telt als blok van één). Zo kun je niet
+// alleen binnen een questline schuiven, maar ook een hele questline
+// boven of onder een andere zetten.
+function statusBlocks() {
+  const idxs = statusIndices();
+  const blocks = [];
+  for (const i of idxs) {
+    const tag = quests[i].tag || "";
+    const last = blocks[blocks.length - 1];
+    if (last && tag !== "" && last.tag === tag) last.items.push(quests[i]);
+    else blocks.push({ tag, items: [quests[i]] });
+  }
+  return { idxs, blocks };
 }
-function saveSort() { try { localStorage.setItem(SORT_KEY, JSON.stringify(sortMode)); } catch (e) {} }
-function cycleSort() {
-  const opts = SORT_OPTIONS[currentTab] || ["manual"];
-  const cur = sortMode[currentTab] || opts[0];
-  sortMode[currentTab] = opts[(opts.indexOf(cur) + 1) % opts.length];
-  saveSort();
+
+function canMoveGroup(tag, dir) {
+  const { blocks } = statusBlocks();
+  const pos = blocks.findIndex(b => b.tag === tag);
+  const np = pos + dir;
+  return pos >= 0 && np >= 0 && np < blocks.length;
+}
+
+function moveGroup(tag, dir) {
+  const { idxs, blocks } = statusBlocks();
+  const pos = blocks.findIndex(b => b.tag === tag);
+  if (pos < 0) return;
+  const np = pos + dir;
+  if (np < 0 || np >= blocks.length) return;
+  const tmp = blocks[pos]; blocks[pos] = blocks[np]; blocks[np] = tmp;
+  // blokken weer uitrollen over dezelfde posities in de quests-array, zodat
+  // quests met een andere status op hun plek blijven staan
+  const flat = [];
+  for (const b of blocks) for (const q of b.items) flat.push(q);
+  idxs.forEach((qi, k) => { quests[qi] = flat[k]; });
+  save();
   render();
 }
-function updateSortLabel() {
-  const el = document.getElementById("sortName");
-  if (el) el.textContent = SORT_LABEL[sortMode[currentTab] || "manual"];
+
+/* ---- Sorteren ---- */
+// Vast: Actief en Open houden de volgorde die je zelf maakt, Voltooid staat
+// altijd op volgorde van voltooien (nieuwste bovenaan). Geen keuzeknop meer.
+function sortModeFor(tab) {
+  return tab === "done" ? "recent" : "manual";
 }
 
 /* ---- Zoeken ---- */
@@ -433,7 +459,7 @@ const EMOJIS = [
   "⚡","🎵","🎸","🍺","🍷","📜","📖","✉️","🚗","🐺","🐉","❤️",
 ];
 
-function renderQuestlineHeader(line) {
+function renderQuestlineHeader(line, reorderable) {
   const h = document.createElement("div");
   h.className = "ql-header";
   const emoji = sigilsMap[line];
@@ -442,6 +468,22 @@ function renderQuestlineHeader(line) {
   if (emoji) em.textContent = emoji;
   else em.remove();
   h.querySelector(".ql-name").textContent = line;
+
+  // In bewerkmodus: de hele questline een plek omhoog of omlaag
+  if (reorderable) {
+    const mv = document.createElement("div");
+    mv.className = "ql-move";
+    const up = document.createElement("button");
+    up.className = "mv-btn"; up.textContent = "▲"; up.title = "Questline omhoog";
+    up.disabled = !canMoveGroup(line, -1);
+    up.addEventListener("click", () => moveGroup(line, -1));
+    const down = document.createElement("button");
+    down.className = "mv-btn"; down.textContent = "▼"; down.title = "Questline omlaag";
+    down.disabled = !canMoveGroup(line, 1);
+    down.addEventListener("click", () => moveGroup(line, 1));
+    mv.appendChild(up); mv.appendChild(down);
+    h.appendChild(mv);
+  }
   return h;
 }
 
@@ -713,11 +755,9 @@ function renderQlManager() {
 /* ---- Export / Import ---- */
 function exportData() {
   const payload = {
-    version: 2,
+    version: 3,
     quests,
-    journal,
-    character,
-    ladder,
+    daily: { day: dailyDay, items: daily },
     sigils: sigilsMap,
     theme: localStorage.getItem(THEME_KEY) || DEFAULT_THEME,
     fscale: localStorage.getItem(FSCALE_KEY) || "m",
@@ -743,12 +783,13 @@ function importData(file) {
         quests = data;                       // oud formaat (alleen quests)
       } else if (data && Array.isArray(data.quests)) {
         quests = data.quests;                // nieuw formaat
-        if (Array.isArray(data.journal)) { journal = data.journal; saveJournal(); }
-        if (data.character && typeof data.character === "object") {
-          character = Object.assign({}, CHAR_DEFAULT, data.character);
-          saveCharacter();
+        // journal/character/ladder uit oudere backups negeren we: die
+        // onderdelen bestaan niet meer.
+        if (data.daily && Array.isArray(data.daily.items)) {
+          daily = data.daily.items;
+          dailyDay = typeof data.daily.day === "string" ? data.daily.day : todayKey();
+          saveDaily();
         }
-        if (Array.isArray(data.ladder)) { ladder = data.ladder; saveLadder(); }
         if (data.sigils && typeof data.sigils === "object") {
           sigilsMap = data.sigils;
           saveSigils();
@@ -760,9 +801,7 @@ function importData(file) {
       }
       save();
       render();
-      renderJournal();
-      renderCharacter();
-      renderLadder();
+      renderDaily();
       alert("Backup geïmporteerd!");
     } catch (e) {
       alert("Kon backup niet lezen: " + e.message);
@@ -775,10 +814,8 @@ function importData(file) {
    PAGINA-NAVIGATIE
    ============================================================ */
 const PAGES = {
-  quests:    { title: "QuestLog" },
-  journal:   { title: "Journal" },
-  character: { title: "Karakter" },
-  ladder:    { title: "Angstladder" },
+  quests: { title: "QuestLog" },
+  daily:  { title: "Vandaag" },
 };
 let currentPage = "quests";
 
@@ -795,566 +832,152 @@ function showPage(name) {
   if (t) t.textContent = PAGES[name].title;
   document.body.dataset.page = name;   // gereedschapsbalk alleen bij Quests
   try { localStorage.setItem(PAGE_KEY, name); } catch (e) {}
-  if (name === "journal") { renderJournalMoodRow(); renderJournal(); }
-  if (name === "character") renderCharacter();
-  if (name === "ladder") renderLadder();
+  if (name === "daily") renderDaily();
   window.scrollTo(0, 0);
 }
 
 /* ============================================================
-   JOURNAL (dagboek)
+   VANDAAG (dagelijks lijstje)
    ============================================================ */
-let journal = [];
-let journalMood = "";   // gekozen stemming voor de nieuwe notitie
+// 's Ochtends zet je hier neer wat je die dag wilt doen. Bij de eerste
+// opening op een nieuwe dag verdwijnt wat af is; wat je niet afvinkte
+// schuift mee naar vandaag.
+let daily = [];        // { id, text, done }
+let dailyDay = "";     // de dag waar de lijst nu bij hoort (JJJJ-MM-DD)
 
-// Emoties om bij een verhaal/gedachte te kiezen (optioneel)
-const MOODS = ["😊","😌","🥰","😄","🤩","🙏","😎","🤔","😐","😴","😢","😞","😟","😣","😤","😡","😰","🤯","🥳","❤️"];
-
-function renderMoodPicker(target, selected, onPick) {
-  target.innerHTML = "";
-  MOODS.forEach((m) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "mood-btn" + (m === selected ? " sel" : "");
-    b.textContent = m;
-    b.addEventListener("click", () => onPick(m === selected ? "" : m));
-    target.appendChild(b);
-  });
-  const clr = document.createElement("button");
-  clr.type = "button";
-  clr.className = "mood-clear";
-  clr.textContent = "geen";
-  clr.addEventListener("click", () => onPick(""));
-  target.appendChild(clr);
+// Lokale datum, niet UTC: anders verspringt de dag midden in de nacht.
+function todayKey() {
+  const d = new Date();
+  return d.getFullYear() + "-" +
+    String(d.getMonth() + 1).padStart(2, "0") + "-" +
+    String(d.getDate()).padStart(2, "0");
 }
 
-function loadJournal() {
-  try { const r = localStorage.getItem(JOURNAL_KEY); journal = r ? JSON.parse(r) : []; }
-  catch (e) { journal = []; }
+function loadDaily() {
+  try {
+    const raw = localStorage.getItem(DAILY_KEY);
+    const data = raw ? JSON.parse(raw) : null;
+    daily = data && Array.isArray(data.items) ? data.items : [];
+    dailyDay = data && typeof data.day === "string" ? data.day : "";
+  } catch (e) { daily = []; dailyDay = ""; }
+  rolloverDaily();
 }
-function saveJournal() {
-  try { localStorage.setItem(JOURNAL_KEY, JSON.stringify(journal)); } catch (e) {}
+
+function saveDaily() {
+  try { localStorage.setItem(DAILY_KEY, JSON.stringify({ day: dailyDay, items: daily })); }
+  catch (e) {}
 }
-function addJournalEntry(text, mood) {
-  const t = text.trim();
-  if (!t) return;
-  journal.unshift({ id: newId(), ts: Date.now(), text: t, mood: mood || "" });
-  saveJournal();
-  renderJournal();
+
+// Nieuwe dag: afgevinkte items eraf, de rest schuift mee.
+function rolloverDaily() {
+  const d = todayKey();
+  if (dailyDay === d) return;
+  daily = daily.filter((it) => !it.done);
+  dailyDay = d;
+  saveDaily();
 }
-function setEntryMood(id, mood) {
-  const e = journal.find(x => x.id === id);
-  if (!e) return;
-  e.mood = mood || "";
-  saveJournal();
-  renderJournal();
+
+function addDailyItem(raw) {
+  const text = (raw || "").trim();
+  if (!text) return;
+  rolloverDaily();
+  daily.push({ id: "d" + (uid++).toString(36), text, done: false });
+  saveDaily();
+  renderDaily();
 }
-function editJournalEntry(id, text) {
-  const e = journal.find(x => x.id === id);
-  if (!e) return;
-  const t = text.trim();
-  if (t) e.text = t;
-  else journal = journal.filter(x => x.id !== id);
-  saveJournal();
+
+function toggleDailyItem(id) {
+  const it = daily.find((x) => x.id === id);
+  if (!it) return;
+  it.done = !it.done;
+  saveDaily();
+  renderDaily();
+  if (it.done) celebrate();
 }
-function deleteJournalEntry(id) {
-  journal = journal.filter(x => x.id !== id);
-  saveJournal();
-  renderJournal();
+
+function editDailyItem(id, newText) {
+  const it = daily.find((x) => x.id === id);
+  if (!it) return;
+  const t = newText.trim();
+  if (t) it.text = t;   // lege tekst negeren
+  saveDaily();
 }
-function fmtDate(ts) {
-  const d = new Date(ts);
-  const days = ["zo", "ma", "di", "wo", "do", "vr", "za"];
-  const mon = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
-  const hh = String(d.getHours()).padStart(2, "0");
-  const mm = String(d.getMinutes()).padStart(2, "0");
-  return `${days[d.getDay()]} ${d.getDate()} ${mon[d.getMonth()]} ${d.getFullYear()} · ${hh}:${mm}`;
+
+function deleteDailyItem(id) {
+  daily = daily.filter((x) => x.id !== id);
+  saveDaily();
+  renderDaily();
 }
-function renderJournal() {
-  const wrap = document.getElementById("journalList");
+
+const DAGEN = ["zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"];
+const MAANDEN = ["januari", "februari", "maart", "april", "mei", "juni",
+                 "juli", "augustus", "september", "oktober", "november", "december"];
+
+function dailyDateLabel() {
+  const d = new Date();
+  return DAGEN[d.getDay()] + " " + d.getDate() + " " + MAANDEN[d.getMonth()];
+}
+
+function renderDaily() {
+  rolloverDaily();
+  const wrap = document.getElementById("dailyList");
   if (!wrap) return;
+
+  const dateEl = document.getElementById("dailyDate");
+  if (dateEl) {
+    const af = daily.filter((it) => it.done).length;
+    dateEl.textContent = dailyDateLabel() + (daily.length ? "   " + af + "/" + daily.length : "");
+  }
+
   wrap.innerHTML = "";
-  if (journal.length === 0) {
-    const empty = document.createElement("div");
+  if (!daily.length) {
+    const empty = document.createElement("p");
     empty.className = "empty";
-    empty.textContent = "Nog geen notities.\nSchrijf je eerste gedachte op.";
+    empty.textContent = "Nog niets voor vandaag.\n\nZet hier 's ochtends neer\nwat je vandaag wilt doen.";
     wrap.appendChild(empty);
     return;
   }
-  for (const e of journal) {
-    const card = document.createElement("div");
-    card.className = "jentry";
 
-    const head = document.createElement("div");
-    head.className = "jdate";
-    const left = document.createElement("span");
-    left.className = "jdate-left";
-    // stemming-badge: tik om te kiezen/wijzigen
-    const mood = document.createElement("button");
-    mood.type = "button";
-    mood.className = "jmood" + (e.mood ? "" : " empty");
-    mood.textContent = e.mood || "＋";
-    mood.title = "Stemming";
-    mood.addEventListener("click", () => {
-      const open = card.querySelector(".mood-row.inline");
-      if (open) { open.remove(); return; }
-      const picker = document.createElement("div");
-      picker.className = "mood-row inline";
-      renderMoodPicker(picker, e.mood || "", (m) => setEntryMood(e.id, m));
-      card.insertBefore(picker, body);
-    });
-    const lbl = document.createElement("span");
-    lbl_set(lbl, fmtDate(e.ts));
-    left.appendChild(mood);
-    left.appendChild(lbl);
-    const del = document.createElement("button");
-    del.className = "q-btn del jdel";
-    del.textContent = "✕";
-    del.title = "Verwijderen";
-    del.addEventListener("click", () => { if (confirm("Notitie verwijderen?")) deleteJournalEntry(e.id); });
-    head.appendChild(left);
-    head.appendChild(del);
+  daily.forEach((it) => {
+    const el = document.createElement("div");
+    el.className = "quest" + (it.done ? " done" : "");
+    el.dataset.id = it.id;
 
     const body = document.createElement("div");
-    body.className = "jtext";
-    body.textContent = e.text;
-    body.contentEditable = "true";
-    body.spellcheck = false;
-    body.addEventListener("blur", () => editJournalEntry(e.id, body.textContent));
-
-    card.appendChild(head);
-    card.appendChild(body);
-    wrap.appendChild(card);
-  }
-}
-function lbl_set(el, text) { el.textContent = text; }
-
-/* ============================================================
-   KARAKTER (heldenblad — simpele start)
-   ============================================================ */
-const CHAR_DEFAULT = {
-  emoji: "🧙", name: "", title: "", about: "",
-  talents: [], pitfalls: [], hobbies: [], sports: [],
-  favFood: "", favColor: "",
-  // Big Five (0–5). Vooringevuld met Simons eigen scores; vrij aanpasbaar.
-  bigfive: { openness: 5, conscientiousness: 3, extraversion: 4, agreeableness: 5, neuroticism: 4 },
-};
-// Big Five-persoonlijkheidstrekken (Nederlandse labels)
-const BIGFIVE = [
-  { key: "openness",          name: "Openheid" },
-  { key: "conscientiousness", name: "Zorgvuldigheid" },
-  { key: "extraversion",      name: "Extraversie" },
-  { key: "agreeableness",     name: "Vriendelijkheid" },
-  { key: "neuroticism",       name: "Neuroticisme" },
-];
-let character = null;
-function loadCharacter() {
-  try {
-    const r = localStorage.getItem(CHAR_KEY);
-    character = Object.assign({}, CHAR_DEFAULT, r ? JSON.parse(r) : {});
-  } catch (e) { character = Object.assign({}, CHAR_DEFAULT); }
-  // migratie van oude velden
-  if (Array.isArray(character.skills) && character.skills.length && (!character.talents || !character.talents.length)) {
-    character.talents = character.skills;
-  }
-  if (!character.bigfive || typeof character.bigfive !== "object") {
-    character.bigfive = Object.assign({}, CHAR_DEFAULT.bigfive);
-  }
-}
-function saveCharacter() {
-  try { localStorage.setItem(CHAR_KEY, JSON.stringify(character)); } catch (e) {}
-}
-function charInput(value, placeholder, cls, onChange) {
-  const i = document.createElement("input");
-  i.className = cls;
-  i.value = value || "";
-  i.placeholder = placeholder;
-  i.addEventListener("change", () => onChange(i.value.trim()));
-  return i;
-}
-function charSection(titleText, contentEl) {
-  const sec = document.createElement("div");
-  sec.className = "char-sec";
-  const h = document.createElement("div");
-  h.className = "char-sec-title";
-  h.textContent = titleText;
-  sec.appendChild(h);
-  sec.appendChild(contentEl);
-  return sec;
-}
-function charAbout() {
-  const ta = document.createElement("textarea");
-  ta.className = "char-about";
-  ta.rows = 4;
-  ta.value = character.about || "";
-  ta.placeholder = "Schrijf iets over jezelf...";
-  ta.addEventListener("change", () => { character.about = ta.value.trim(); saveCharacter(); });
-  return ta;
-}
-function charList(key) {
-  const box = document.createElement("div");
-  box.className = "char-list";
-  if (!Array.isArray(character[key])) character[key] = [];
-  const items = character[key];
-
-  items.forEach((val, idx) => {
-    const row = document.createElement("div");
-    row.className = "char-item";
-    const txt = document.createElement("div");
-    txt.className = "char-item-text";
-    txt.textContent = val;
-    txt.contentEditable = "true";
-    txt.spellcheck = false;
-    txt.addEventListener("blur", () => {
-      const t = txt.textContent.trim();
-      if (t) { items[idx] = t; saveCharacter(); }
-      else { items.splice(idx, 1); saveCharacter(); renderCharacter(); }
+    body.className = "body";
+    const text = document.createElement("div");
+    text.className = "text";
+    text.textContent = it.text;
+    text.contentEditable = "true";
+    text.spellcheck = false;
+    text.addEventListener("blur", () => editDailyItem(it.id, text.textContent));
+    text.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); text.blur(); }
     });
+    body.appendChild(text);
+    el.appendChild(body);
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+
+    const chk = document.createElement("button");
+    chk.className = "q-btn fwd";
+    chk.textContent = it.done ? "↺" : "✓";
+    chk.title = it.done ? "Toch niet gedaan" : "Gedaan";
+    chk.addEventListener("click", () => toggleDailyItem(it.id));
+    actions.appendChild(chk);
+
     const del = document.createElement("button");
     del.className = "q-btn del";
     del.textContent = "✕";
     del.title = "Verwijderen";
-    del.addEventListener("click", () => { items.splice(idx, 1); saveCharacter(); renderCharacter(); });
-    row.appendChild(txt);
-    row.appendChild(del);
-    box.appendChild(row);
-  });
+    del.addEventListener("click", () => deleteDailyItem(it.id));
+    actions.appendChild(del);
 
-  const add = document.createElement("form");
-  add.className = "char-add";
-  const inp = document.createElement("input");
-  inp.placeholder = "Toevoegen...";
-  inp.maxLength = 120;
-  const btn = document.createElement("button");
-  btn.type = "submit";
-  btn.className = "pixel-btn add";
-  btn.textContent = "+";
-  add.addEventListener("submit", (ev) => {
-    ev.preventDefault();
-    const v = inp.value.trim();
-    if (v) { items.push(v); saveCharacter(); renderCharacter(); }
-  });
-  add.appendChild(inp);
-  add.appendChild(btn);
-  box.appendChild(add);
-  return box;
-}
-function charKV() {
-  const box = document.createElement("div");
-  box.className = "char-kv";
-  box.appendChild(charInput(character.favFood, "Lievelingseten", "char-kv-input",
-    (v) => { character.favFood = v; saveCharacter(); }));
-  box.appendChild(charInput(character.favColor, "Lievelingskleur", "char-kv-input",
-    (v) => { character.favColor = v; saveCharacter(); }));
-  return box;
-}
-function charBigFive() {
-  const box = document.createElement("div");
-  box.className = "char-bigfive";
-  const bf = character.bigfive || (character.bigfive = {});
-  BIGFIVE.forEach((tr) => {
-    const row = document.createElement("div");
-    row.className = "bf-row";
-    const lbl = document.createElement("div");
-    lbl.className = "bf-label";
-    lbl.textContent = tr.name;
-    const bar = document.createElement("div");
-    bar.className = "bf-bar";
-    const val = Math.max(0, Math.min(5, bf[tr.key] || 0));
-    for (let i = 1; i <= 5; i++) {
-      const seg = document.createElement("button");
-      seg.type = "button";
-      seg.className = "bf-seg" + (i <= val ? " on" : "");
-      seg.setAttribute("aria-label", tr.name + " " + i);
-      seg.addEventListener("click", () => {
-        bf[tr.key] = (val === i ? i - 1 : i);   // zelfde segment nogmaals = eentje lager
-        saveCharacter();
-        renderCharacter();
-      });
-      bar.appendChild(seg);
-    }
-    row.appendChild(lbl);
-    row.appendChild(bar);
-    box.appendChild(row);
-  });
-  return box;
-}
-function renderCharacter() {
-  const wrap = document.getElementById("characterPage");
-  if (!wrap) return;
-  wrap.innerHTML = "";
-
-  // Kop: avatar + naam + epitheton
-  const head = document.createElement("div");
-  head.className = "char-head";
-  const av = document.createElement("button");
-  av.className = "char-emoji";
-  av.textContent = character.emoji || "🧙";
-  av.title = "Kies avatar-emoji";
-  av.addEventListener("click", () => {
-    const v = prompt("Avatar-emoji:", character.emoji || "🧙");
-    if (v !== null) { character.emoji = v.trim() || "🧙"; saveCharacter(); renderCharacter(); }
-  });
-  const names = document.createElement("div");
-  names.className = "char-names";
-  names.appendChild(charInput(character.name, "Je naam", "char-name",
-    (v) => { character.name = v; saveCharacter(); }));
-  names.appendChild(charInput(character.title, "Epitheton (bv. de Bouwheer)", "char-title",
-    (v) => { character.title = v; saveCharacter(); }));
-  head.appendChild(av);
-  head.appendChild(names);
-  wrap.appendChild(head);
-
-  wrap.appendChild(charSection("Over mij", charAbout()));
-  wrap.appendChild(charSection("Talenten", charList("talents")));
-  wrap.appendChild(charSection("Valkuilen", charList("pitfalls")));
-  wrap.appendChild(charSection("Hobby's", charList("hobbies")));
-  wrap.appendChild(charSection("Sporten", charList("sports")));
-  wrap.appendChild(charSection("Voorkeuren", charKV()));
-  wrap.appendChild(charSection("Big Five", charBigFive()));
-}
-
-/* ============================================================
-   ANGSTLADDER (exposure-ladder: hiërarchie + turven + reflectie)
-   ============================================================ */
-let ladder = [];
-let ladderEdit = false;
-const ladderOpen = new Set();   // welke sporten staan uitgeklapt (niet bewaard)
-
-function loadLadder() {
-  try { const r = localStorage.getItem(LADDER_KEY); ladder = r ? JSON.parse(r) : []; }
-  catch (e) { ladder = []; }
-}
-function saveLadder() {
-  try { localStorage.setItem(LADDER_KEY, JSON.stringify(ladder)); } catch (e) {}
-}
-function addRung(text) {
-  const t = text.trim();
-  if (!t) return;
-  ladder.unshift({ id: newId(), text: t, logs: [] });
-  saveLadder();
-  renderLadder();
-}
-function editRung(id, text) {
-  const r = ladder.find(x => x.id === id);
-  if (!r) return;
-  const t = text.trim();
-  if (t) r.text = t;
-  saveLadder();
-}
-function deleteRung(id) {
-  ladder = ladder.filter(x => x.id !== id);
-  ladderOpen.delete(id);
-  saveLadder();
-  renderLadder();
-}
-function moveRung(id, dir) {
-  const i = ladder.findIndex(x => x.id === id);
-  const j = i + dir;
-  if (i < 0 || j < 0 || j >= ladder.length) return;
-  const tmp = ladder[i]; ladder[i] = ladder[j]; ladder[j] = tmp;
-  saveLadder();
-  renderLadder();
-}
-function logExposure(id) {
-  const r = ladder.find(x => x.id === id);
-  if (!r) return;
-  if (!Array.isArray(r.logs)) r.logs = [];
-  const log = { id: newId(), ts: Date.now(), note: "" };
-  r.logs.unshift(log);
-  ladderOpen.add(id);          // klap geschiedenis open
-  saveLadder();
-  renderLadder();
-  // focus het verse reflectieveld
-  const field = document.querySelector(`[data-log="${log.id}"]`);
-  if (field) { field.focus(); }
-}
-function editLog(rungId, logId, note) {
-  const r = ladder.find(x => x.id === rungId);
-  if (!r || !Array.isArray(r.logs)) return;
-  const l = r.logs.find(x => x.id === logId);
-  if (!l) return;
-  l.note = note.trim();
-  saveLadder();
-}
-function deleteLog(rungId, logId) {
-  const r = ladder.find(x => x.id === rungId);
-  if (!r || !Array.isArray(r.logs)) return;
-  r.logs = r.logs.filter(x => x.id !== logId);
-  saveLadder();
-  renderLadder();
-}
-
-// turfjes: groepjes van 5, vijfde streept de vorige vier door
-function renderTally(n) {
-  const wrap = document.createElement("div");
-  wrap.className = "tally";
-  if (!n) {
-    const z = document.createElement("span");
-    z.className = "tally-none";
-    z.textContent = "nog niet aangedurfd";
-    wrap.appendChild(z);
-    return wrap;
-  }
-  let left = n;
-  while (left > 0) {
-    const g = Math.min(5, left);
-    const group = document.createElement("div");
-    group.className = "tally-group";
-    for (let i = 0; i < Math.min(4, g); i++) {
-      const b = document.createElement("span");
-      b.className = "tally-bar";
-      group.appendChild(b);
-    }
-    if (g === 5) {
-      const s = document.createElement("span");
-      s.className = "tally-strike";
-      group.appendChild(s);
-    }
-    wrap.appendChild(group);
-    left -= g;
-  }
-  const cnt = document.createElement("span");
-  cnt.className = "tally-count";
-  cnt.textContent = "×" + n;
-  wrap.appendChild(cnt);
-  return wrap;
-}
-
-function renderLadder() {
-  const wrap = document.getElementById("ladderList");
-  if (!wrap) return;
-  // bewerkknop-status
-  const eb = document.getElementById("ladderEditBtn");
-  if (eb) eb.classList.toggle("active", ladderEdit);
-
-  wrap.innerHTML = "";
-  if (ladder.length === 0) {
-    const empty = document.createElement("div");
-    empty.className = "empty";
-    empty.textContent = "Je angstladder is nog leeg.\n\nZet hier dingen die je spannend vindt,\nvan een beetje naar heel eng.\nVink af telkens als je het aandurft\nen schrijf hoe het ging.";
-    wrap.appendChild(empty);
-    return;
-  }
-
-  ladder.forEach((r, idx) => {
-    const logs = Array.isArray(r.logs) ? r.logs : [];
-    const card = document.createElement("div");
-    card.className = "rung";
-
-    // bovenrij: (pijltjes) · nummer · tekst · acties
-    const top = document.createElement("div");
-    top.className = "rung-top";
-
-    if (ladderEdit) {
-      const mv = document.createElement("div");
-      mv.className = "q-move";
-      const up = document.createElement("button");
-      up.className = "mv-btn"; up.textContent = "▲"; up.title = "Omhoog";
-      up.disabled = idx === 0;
-      up.addEventListener("click", () => moveRung(r.id, -1));
-      const down = document.createElement("button");
-      down.className = "mv-btn"; down.textContent = "▼"; down.title = "Omlaag";
-      down.disabled = idx === ladder.length - 1;
-      down.addEventListener("click", () => moveRung(r.id, 1));
-      mv.appendChild(up); mv.appendChild(down);
-      top.appendChild(mv);
-    }
-
-    const num = document.createElement("div");
-    num.className = "rung-num";
-    num.textContent = (idx + 1);   // 1 bovenaan, oplopend naar onderen
-    top.appendChild(num);
-
-    const main = document.createElement("div");
-    main.className = "rung-main";
-
-    const text = document.createElement("div");
-    text.className = "rung-text";
-    text.textContent = r.text;
-    text.contentEditable = "true";
-    text.spellcheck = false;
-    text.addEventListener("blur", () => editRung(r.id, text.textContent));
-    text.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); text.blur(); } });
-    main.appendChild(text);
-
-    // turfjes + (uitklap-hint)
-    const meta = document.createElement("button");
-    meta.className = "rung-meta";
-    meta.type = "button";
-    meta.appendChild(renderTally(logs.length));
-    if (logs.length) {
-      const chev = document.createElement("span");
-      chev.className = "rung-chev";
-      chev.textContent = ladderOpen.has(r.id) ? "▾" : "▸";
-      meta.appendChild(chev);
-    }
-    meta.addEventListener("click", () => {
-      if (!logs.length) return;
-      if (ladderOpen.has(r.id)) ladderOpen.delete(r.id); else ladderOpen.add(r.id);
-      renderLadder();
-    });
-    main.appendChild(meta);
-
-    top.appendChild(main);
-
-    const actions = document.createElement("div");
-    actions.className = "rung-actions";
-    const did = document.createElement("button");
-    did.className = "rung-did";
-    did.textContent = "✓";
-    did.title = "Aangedurfd";
-    did.addEventListener("click", () => logExposure(r.id));
-    actions.appendChild(did);
-    if (ladderEdit) {
-      const del = document.createElement("button");
-      del.className = "q-btn del";
-      del.textContent = "✕";
-      del.title = "Verwijderen";
-      del.addEventListener("click", () => { if (confirm("Deze stap van de ladder verwijderen?")) deleteRung(r.id); });
-      actions.appendChild(del);
-    }
-    top.appendChild(actions);
-    card.appendChild(top);
-
-    // geschiedenis (reflecties)
-    if (ladderOpen.has(r.id) && logs.length) {
-      const hist = document.createElement("div");
-      hist.className = "rung-hist";
-      logs.forEach((l) => {
-        const row = document.createElement("div");
-        row.className = "rlog";
-        const head = document.createElement("div");
-        head.className = "rlog-head";
-        const date = document.createElement("span");
-        date.className = "rlog-date";
-        date.textContent = fmtDate(l.ts);
-        const ldel = document.createElement("button");
-        ldel.className = "q-btn del rlog-del";
-        ldel.textContent = "✕";
-        ldel.title = "Deze keer verwijderen";
-        ldel.addEventListener("click", () => { if (confirm("Deze beurt verwijderen?")) deleteLog(r.id, l.id); });
-        head.appendChild(date);
-        head.appendChild(ldel);
-        const note = document.createElement("textarea");
-        note.className = "rlog-note";
-        note.rows = 2;
-        note.dataset.log = l.id;
-        note.value = l.note || "";
-        note.placeholder = "Knap dat je dit deed. Hoe ging het?";
-        note.addEventListener("change", () => editLog(r.id, l.id, note.value));
-        note.addEventListener("blur", () => editLog(r.id, l.id, note.value));
-        row.appendChild(head);
-        row.appendChild(note);
-        hist.appendChild(row);
-      });
-      card.appendChild(hist);
-    }
-
-    wrap.appendChild(card);
+    el.appendChild(actions);
+    wrap.appendChild(el);
   });
 }
-
 /* ---- Events ---- */
 document.getElementById("newForm").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -1376,7 +999,6 @@ document.getElementById("bottomnav").addEventListener("click", (e) => {
   if (b) showPage(b.dataset.page);
 });
 
-document.getElementById("sortBtn").addEventListener("click", cycleSort);
 document.getElementById("editBtn").addEventListener("click", () => {
   editMode = !editMode;
   document.getElementById("editBtn").classList.toggle("active", editMode);
@@ -1393,31 +1015,12 @@ document.getElementById("backupDismiss").addEventListener("click", () => {
   hideBackupTip();
 });
 
-function renderJournalMoodRow() {
-  const row = document.getElementById("journalMoodRow");
-  if (!row) return;
-  renderMoodPicker(row, journalMood, (m) => { journalMood = m; renderJournalMoodRow(); });
-}
-document.getElementById("journalForm").addEventListener("submit", (e) => {
+document.getElementById("dailyForm").addEventListener("submit", (e) => {
   e.preventDefault();
-  const ta = document.getElementById("journalInput");
-  addJournalEntry(ta.value, journalMood);
-  ta.value = "";
-  journalMood = "";
-  renderJournalMoodRow();
-  ta.blur();
-});
-
-document.getElementById("ladderForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const inp = document.getElementById("ladderInput");
-  addRung(inp.value);
+  const inp = document.getElementById("dailyInput");
+  addDailyItem(inp.value);
   inp.value = "";
   inp.blur();
-});
-document.getElementById("ladderEditBtn").addEventListener("click", () => {
-  ladderEdit = !ladderEdit;
-  renderLadder();
 });
 
 const menu = document.getElementById("menu");
@@ -1461,12 +1064,11 @@ if ("serviceWorker" in navigator) {
 /* ---- Start ---- */
 applyTheme(localStorage.getItem(THEME_KEY) || DEFAULT_THEME);
 applyFontSize(localStorage.getItem(FSCALE_KEY) || "m");
-loadSort();
 loadSigils();
 load();
-loadJournal();
-loadCharacter();
-loadLadder();
+loadDaily();
+// eenmalig: opslag van de verwijderde onderdelen opruimen
+for (const k of OUDE_KEYS) { try { localStorage.removeItem(k); } catch (e) {} }
 if (!localStorage.getItem(FIRSTUSE_KEY)) {
   try { localStorage.setItem(FIRSTUSE_KEY, String(Date.now())); } catch (e) {}
 }

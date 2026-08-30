@@ -257,6 +257,18 @@ body {
 }
 .ql-name { flex: 1; }
 
+/* Pijltjes om een hele questline te verplaatsen (bewerkmodus). Extra ruimte
+   rechts, want de kop is daar schuin afgesneden. */
+.ql-move { flex: none; display: flex; gap: 2px; margin-right: 12px; }
+.ql-move .mv-btn { padding: 2px 5px; }
+
+/* Datumregel boven het lijstje van vandaag */
+.daily-date {
+  margin: 12px 2px 2px; text-align: center;
+  font-size: calc(10px * var(--fscale)); letter-spacing: 1px;
+  color: var(--ink-dim); text-transform: uppercase;
+}
+
 /* ===== Menu ===== */
 .menu {
   position: fixed; inset: 0; background: rgba(0,0,0,0.78);

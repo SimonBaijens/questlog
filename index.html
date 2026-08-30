@@ -66,32 +66,14 @@
     <main id="list" class="list" aria-live="polite"></main>
     </section>
 
-    <!-- ===== PAGINA: JOURNAL ===== -->
-    <section id="page-journal" class="page hidden">
-      <form id="journalForm" class="new-quest journal-new" autocomplete="off">
-        <textarea id="journalInput" rows="3" maxlength="4000"
-          placeholder="Hoe was je dag? Wat speelt er door je hoofd..."></textarea>
-        <button type="submit" class="pixel-btn add" aria-label="Opslaan">+</button>
-      </form>
-      <div id="journalMoodRow" class="mood-row" aria-label="Stemming"></div>
-      <main id="journalList" class="list" aria-live="polite"></main>
-    </section>
-
-    <!-- ===== PAGINA: KARAKTER ===== -->
-    <section id="page-character" class="page hidden">
-      <main id="characterPage" class="list" aria-live="polite"></main>
-    </section>
-
-    <!-- ===== PAGINA: ANGSTLADDER ===== -->
-    <section id="page-ladder" class="page hidden">
-      <form id="ladderForm" class="new-quest" autocomplete="off">
-        <input id="ladderInput" type="text" placeholder="Iets wat je spannend vindt..." maxlength="140" />
+    <!-- ===== PAGINA: VANDAAG ===== -->
+    <section id="page-daily" class="page hidden">
+      <form id="dailyForm" class="new-quest" autocomplete="off">
+        <input id="dailyInput" type="text" placeholder="Vandaag wil ik..." maxlength="140" />
         <button type="submit" class="pixel-btn add" aria-label="Toevoegen">+</button>
       </form>
-      <div class="ladder-tools">
-        <button id="ladderEditBtn" class="tool" title="Bewerken (volgorde / verwijder)" aria-label="Bewerken">✏️ schikken</button>
-      </div>
-      <main id="ladderList" class="list" aria-live="polite"></main>
+      <div id="dailyDate" class="daily-date"></div>
+      <main id="dailyList" class="list" aria-live="polite"></main>
     </section>
 
     <!-- Menu (export/import) -->
@@ -114,14 +96,11 @@
     <div class="bottombar">
       <div class="qtools" id="qtools">
         <button id="searchBtn" class="tool" title="Zoeken" aria-label="Zoeken">🔍</button>
-        <button id="sortBtn" class="tool" title="Sorteren">⇅ <span id="sortName">Handmatig</span></button>
         <button id="editBtn" class="tool" title="Bewerken (herorden / terug / verwijder)" aria-label="Bewerken">✏️</button>
       </div>
       <nav class="bottomnav" id="bottomnav" aria-label="Pagina's">
         <button class="navbtn active" data-page="quests"><span class="navico">⚔</span><span class="navlbl">Quests</span></button>
-        <button class="navbtn" data-page="journal"><span class="navico">📖</span><span class="navlbl">Journal</span></button>
-        <button class="navbtn" data-page="character"><span class="navico">🧝</span><span class="navlbl">Karakter</span></button>
-        <button class="navbtn" data-page="ladder"><span class="navico">🪜</span><span class="navlbl">Ladder</span></button>
+        <button class="navbtn" data-page="daily"><span class="navico">☀</span><span class="navlbl">Vandaag</span></button>
       </nav>
     </div>
   </div>
