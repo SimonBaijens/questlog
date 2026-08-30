@@ -383,76 +383,6 @@ function moveInOrder(id, dir) {
   render();
 }
 
-/* ---- Slepen om te herordenen ---- */
-// Met pointer events, want de ingebouwde HTML5-sleepfunctie werkt niet op
-// iOS. Het gesleepte blok verhuist meteen tussen zijn buren; bij loslaten
-// lezen we de volgorde van het scherm terug naar de gegevens. Een quest
-// sleept binnen zijn eigen questline, een questline-kop sleept de hele
-// groep binnen de lijst.
-let dragEl = null;
-
-// Voor welk element moet het gesleepte blok komen? null = onderaan.
-function dropDoel(container, sleepEl, y) {
-  for (const b of container.children) {
-    if (b === sleepEl || b.classList.contains("ql-header")) continue;
-    const r = b.getBoundingClientRect();
-    if (y < r.top + r.height / 2) return b;
-  }
-  return null;
-}
-
-// Volgorde van het scherm terugschrijven naar de quests-array. Quests met een
-// andere status blijven op hun eigen plek in de array staan.
-function orderFromDOM() {
-  const ids = [...document.querySelectorAll("#list .quest")].map(el => el.dataset.id);
-  const idxs = statusIndices();
-  const perId = new Map(quests.map(q => [q.id, q]));
-  const nieuw = ids.map(id => perId.get(id)).filter(Boolean);
-  if (nieuw.length !== idxs.length) return;   // klopt niet: laat de gegevens met rust
-  idxs.forEach((qi, k) => { quests[qi] = nieuw[k]; });
-  save();
-}
-
-function maakHandvat(geefEl) {
-  const h = document.createElement("button");
-  h.type = "button";
-  h.className = "drag-handle";
-  h.textContent = "⠿";
-  h.title = "Sleep om te verplaatsen";
-  h.setAttribute("aria-label", "Sleep om te verplaatsen");
-
-  h.addEventListener("pointerdown", (e) => {
-    const el = geefEl();
-    if (!el) return;
-    e.preventDefault();          // geen tekstselectie of scroll tijdens slepen
-    dragEl = el;
-    el.classList.add("dragging");
-    try { h.setPointerCapture(e.pointerId); } catch (err) {}
-  });
-
-  h.addEventListener("pointermove", (e) => {
-    if (!dragEl) return;
-    e.preventDefault();
-    const container = dragEl.parentElement;
-    if (!container) return;
-    const doel = dropDoel(container, dragEl, e.clientY);
-    if (doel === null) container.appendChild(dragEl);
-    else if (doel !== dragEl) container.insertBefore(dragEl, doel);
-  });
-
-  const stoppen = (e) => {
-    if (!dragEl) return;
-    dragEl.classList.remove("dragging");
-    dragEl = null;
-    try { h.releasePointerCapture(e.pointerId); } catch (err) {}
-    orderFromDOM();
-    render();
-  };
-  h.addEventListener("pointerup", stoppen);
-  h.addEventListener("pointercancel", stoppen);
-  return h;
-}
-
 /* ---- Hele questlines verplaatsen ---- */
 // De lijst bestaat uit blokken: een reeks opeenvolgende quests met dezelfde
 // questline, of een losse quest (die telt als blok van één). Zo kun je niet
@@ -551,7 +481,6 @@ function renderQuestlineHeader(line, reorderable) {
     down.className = "mv-btn"; down.textContent = "▼"; down.title = "Questline omlaag";
     down.disabled = !canMoveGroup(line, 1);
     down.addEventListener("click", () => moveGroup(line, 1));
-    mv.appendChild(maakHandvat(() => h.closest(".ql-group")));
     mv.appendChild(up); mv.appendChild(down);
     h.appendChild(mv);
   }
@@ -622,7 +551,6 @@ function renderQuest(q, reorderable) {
     down.className = "mv-btn"; down.textContent = "▼"; down.title = "Omlaag";
     down.disabled = !canMove(q, 1);
     down.addEventListener("click", () => moveInOrder(q.id, 1));
-    mv.appendChild(maakHandvat(() => el));
     mv.appendChild(up); mv.appendChild(down);
     el.appendChild(mv);
   }

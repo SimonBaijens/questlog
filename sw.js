@@ -1,5 +1,5 @@
 /* QuestLog service worker — offline caching */
-const CACHE = "questlog-v22";
+const CACHE = "questlog-v21";
 const SIGIL_NAMES = ["tower","flame","moon","star","tree","key","sword","crown","shield","sun","droplet"];
 const SIGILS = [
   ...SIGIL_NAMES.map((s) => `icons/sigils/${s}.png`),

@@ -651,17 +651,6 @@ body[data-page="quests"] #app { padding-bottom: calc(112px + env(safe-area-inset
   font-family: inherit; font-size: 11px; line-height: 1; border: none;
   background: transparent; color: var(--blue); cursor: pointer; padding: 6px 7px;
 }
-/* Sleepgreep. touch-action:none is nodig, anders scrollt de telefoon
-   in plaats van het blok te verslepen. */
-.drag-handle {
-  font-family: inherit; font-size: 13px; line-height: 1; border: none;
-  background: transparent; color: var(--gold); cursor: grab;
-  padding: 5px 6px; touch-action: none; -webkit-user-select: none; user-select: none;
-}
-.drag-handle:active { cursor: grabbing; }
-.quest.dragging, .ql-group.dragging {
-  opacity: 0.55; outline: 2px dashed var(--gold); outline-offset: -2px;
-}
 .mv-btn:disabled { color: var(--ink-dim); opacity: 0.3; cursor: default; }
 .mv-btn:active:not(:disabled) { transform: translateY(1px); }
 
