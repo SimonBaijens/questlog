@@ -1,4 +1,4 @@
-/* ===== QuestLog — 8-bit fantasy (Game of Thrones-geïnspireerd) ===== */
+/* ===== QuestLog — 8-bit fantasy ===== */
 
 @font-face {
   font-family: "PressStart";
@@ -12,7 +12,7 @@
 }
 
 /* ---- Thema's (CSS-variabelen) ---- */
-:root { --fscale: 1; }   /* tekstgrootte-multiplier */
+:root { --fscale: 1; --kb: 0px; }   /* tekstgrootte-multiplier, toetsenbordhoogte */
 
 :root,
 [data-theme="westeros"] {
@@ -31,24 +31,27 @@
   --blue:    #62b6d8;
   --border:  #060403;
   --shadow:  #000000;
+  --on-act:  #0b0804;   /* tekst op de gekleurde veeg-achtergrond */
+  --r: 0px;             /* afronding */
 }
 [data-theme="nightfall"] {
   --bg:#0d0820; --bg2:#140d28; --stone:#241a3a; --stone2:#2e2248;
   --panel:#241a3a; --panel2:#2e2248; --ink:#e8e0ff; --ink-dim:#9b8fc4;
   --gold:#c8a6ff; --gold-d:#7a5cc0; --green:#5ddf6a; --red:#ff5d6c;
-  --blue:#5db8ff; --border:#070315; --shadow:#000;
+  --blue:#5db8ff; --border:#070315; --shadow:#000; --on-act:#0d0820;
 }
 [data-theme="kingswood"] {
   --bg:#08130d; --bg2:#0d1c13; --stone:#16261c; --stone2:#1d3326;
   --panel:#16261c; --panel2:#1d3326; --ink:#e3f0df; --ink-dim:#8fb39a;
   --gold:#d9c878; --gold-d:#8a7c3e; --green:#7fe07a; --red:#d86a55;
-  --blue:#69c2b0; --border:#030806; --shadow:#000;
+  --blue:#69c2b0; --border:#030806; --shadow:#000; --on-act:#08130d;
 }
 [data-theme="oblivion"] {
   --bg:#0c0a07; --bg2:#161009; --stone:#241a0f; --stone2:#2e2213;
   --panel:#1f180f; --panel2:#2a2014; --ink:#ecdcab; --ink-dim:#b29a64;
   --gold:#d4af52; --gold-d:#8a6b2c; --green:#a9c06a; --red:#c77b54;
-  --blue:#88a9b0; --border:#4a3315; --shadow:#000;
+  --blue:#88a9b0; --border:#4a3315; --shadow:#000; --on-act:#140f08;
+  --r: 8px;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -59,11 +62,12 @@ html, body {
   color: var(--ink);
   font-family: "PressStart", "Courier New", monospace;
   -webkit-font-smoothing: none;
-  image-rendering: pixelated;
   font-size: 11px;
   line-height: 1.6;
-  overscroll-behavior: none;
+  overscroll-behavior-y: none;
+  -webkit-text-size-adjust: 100%;
 }
+html.locked, html.locked body { overflow: hidden; }
 
 /* Steen-textuur + vignet op de achtergrond */
 body {
@@ -76,6 +80,11 @@ body {
   min-height: 100vh;
 }
 
+.hidden { display: none !important; }
+
+button { font-family: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
 /* CRT-scanlines (heel subtiel) */
 .scanlines {
   position: fixed; inset: 0; z-index: 50; pointer-events: none;
@@ -83,18 +92,17 @@ body {
   mix-blend-mode: multiply;
 }
 
-/* ---- Hoek-ornamenten ---- */
-.ornaments { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
+/* ---- Hoek-ornamenten: achter de inhoud, dus nooit over knoppen heen ---- */
+.ornaments { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
 .corner {
   position: absolute; width: 22px; height: 22px;
   border: 4px solid var(--gold);
   filter: drop-shadow(1px 1px 0 var(--border));
+  opacity: .85;
 }
-.corner::after {
-  content: ""; position: absolute; width: 5px; height: 5px; background: var(--gold);
-}
-.tl { top: 8px; left: 8px; border-right: 0; border-bottom: 0; }
-.tr { top: 8px; right: 8px; border-left: 0; border-bottom: 0; }
+.corner::after { content: ""; position: absolute; width: 5px; height: 5px; background: var(--gold); }
+.tl { top: calc(8px + env(safe-area-inset-top)); left: 8px; border-right: 0; border-bottom: 0; }
+.tr { top: calc(8px + env(safe-area-inset-top)); right: 8px; border-left: 0; border-bottom: 0; }
 .bl { bottom: 8px; left: 8px; border-right: 0; border-top: 0; }
 .br { bottom: 8px; right: 8px; border-left: 0; border-top: 0; }
 .tl::after { top: 6px; left: 6px; } .tr::after { top: 6px; right: 6px; }
@@ -105,33 +113,30 @@ body {
   max-width: 640px; margin: 0 auto;
   min-height: 100vh; min-height: 100dvh;
   display: flex; flex-direction: column;
-  padding: env(safe-area-inset-top) 18px calc(74px + env(safe-area-inset-bottom));
+  padding: env(safe-area-inset-top) 18px calc(96px + env(safe-area-inset-bottom));
 }
 
-/* ===== Banier-kop ===== */
+/* ===== Kop: zoeken · banier · menu ===== */
 .topbar {
-  position: relative;
-  display: flex; align-items: center; justify-content: center;
-  padding: 22px 4px 6px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 16px 12px 2px;
 }
 .banner {
-  position: relative;
-  padding: 12px 26px;
-  background:
-    linear-gradient(180deg, var(--stone2), var(--stone));
+  position: relative; min-width: 0;
+  padding: 8px 24px;
+  background: linear-gradient(180deg, var(--stone2), var(--stone));
   border-top: 3px solid var(--gold);
   border-bottom: 3px solid var(--gold-d);
-  box-shadow: inset 0 0 0 1px var(--border), 0 4px 0 0 var(--border);
-  /* gekartelde banier-uiteinden */
+  box-shadow: inset 0 0 0 1px var(--border), 0 3px 0 0 var(--border);
   clip-path: polygon(0 0, 100% 0, 100% 70%, 92% 100%, 8% 100%, 0 70%);
 }
 .banner::before, .banner::after {
   content: "⚜"; position: absolute; top: 50%; transform: translateY(-50%);
-  color: var(--gold-d); font-size: 12px;
+  color: var(--gold-d); font-size: 10px;
 }
-.banner::before { left: 8px; } .banner::after { right: 8px; }
+.banner::before { left: 7px; } .banner::after { right: 7px; }
 .title {
-  margin: 0; font-size: 18px; color: var(--gold);
+  margin: 0; font-size: 14px; color: var(--gold); white-space: nowrap;
   letter-spacing: 2px;
   text-shadow: 2px 2px 0 var(--shadow);
   animation: torch 2.8s ease-in-out infinite;
@@ -140,12 +145,21 @@ body {
   0%,100% { text-shadow: 2px 2px 0 var(--shadow), 0 0 6px rgba(232,185,35,0.25); }
   50%     { text-shadow: 2px 2px 0 var(--shadow), 0 0 12px rgba(232,185,35,0.55); }
 }
-#menuBtn { position: absolute; right: 0; top: 18px; }
+
+.icon-btn {
+  flex: none; width: 44px; height: 44px;
+  display: grid; place-items: center;
+  font-size: 15px; color: var(--gold); cursor: pointer;
+  background: var(--stone2); border: none; border-radius: var(--r);
+  box-shadow: inset -3px -3px 0 0 var(--border), inset 3px 3px 0 0 rgba(255,255,255,0.06), 0 0 0 1px var(--gold-d);
+}
+.icon-btn:active { transform: translate(1px, 1px); }
+.icon-btn.on { box-shadow: inset 0 0 0 2px var(--gold); }
+.icon-btn.small { width: 40px; height: 40px; font-size: 12px; }
+body[data-page="daily"] #searchBtn { visibility: hidden; }
 
 /* ===== Sier-divider met ruit ===== */
-.divider {
-  position: relative; height: 14px; margin: 6px 8px 14px;
-}
+.divider { position: relative; height: 14px; margin: 8px 8px 12px; }
 .divider::before {
   content: ""; position: absolute; top: 50%; left: 0; right: 0; height: 2px;
   background: linear-gradient(90deg, transparent, var(--gold-d) 15%, var(--gold-d) 85%, transparent);
@@ -159,39 +173,48 @@ body {
 
 /* ===== Pixel-knoppen ===== */
 .pixel-btn {
-  font-family: inherit; font-size: 11px; color: var(--ink);
-  background: var(--stone2); border: none; padding: 10px 12px; cursor: pointer;
+  font-size: 11px; color: var(--ink);
+  background: var(--stone2); border: none; padding: 12px 12px; cursor: pointer;
+  min-height: 44px; border-radius: var(--r);
   box-shadow:
     inset -3px -3px 0 0 var(--border),
     inset 3px 3px 0 0 rgba(255,255,255,0.06),
     0 0 0 1px var(--gold-d);
-  transition: transform 0.04s; user-select: none;
+  transition: transform 0.04s; user-select: none; -webkit-user-select: none;
 }
 .pixel-btn:active {
   transform: translate(2px, 2px);
   box-shadow: inset -1px -1px 0 0 var(--border), inset 1px 1px 0 0 rgba(255,255,255,0.06), 0 0 0 1px var(--gold-d);
 }
-.pixel-btn.small { padding: 8px 10px; font-size: 13px; color: var(--gold); }
-.pixel-btn.add  { font-size: 16px; color: var(--green); min-width: 46px; }
-.pixel-btn.wide { width: 100%; margin-bottom: 10px; padding: 14px; }
+.pixel-btn.small { min-height: 36px; padding: 8px 10px; font-size: 10px; color: var(--gold); }
+.pixel-btn.add  { font-size: 16px; color: var(--green); min-width: 48px; }
+.pixel-btn.wide { display: block; width: 100%; margin-bottom: 10px; padding: 13px; text-align: left; }
 .pixel-btn.danger { color: var(--red); }
+.pixel-btn.on { color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold); }
+.pixel-btn.subtle { color: var(--ink-dim); text-align: center; }
 
-/* ===== Nieuwe quest ===== */
-.new-quest { display: flex; gap: 8px; margin: 0 0 16px; }
-.new-quest input {
-  flex: 1; font-family: inherit; font-size: 11px; color: var(--ink);
-  background: var(--bg2); border: none; padding: 12px;
+/* ===== Invoervelden ===== */
+.field, .new-quest input, .searchbar input {
+  font-family: inherit; font-size: 11px; color: var(--ink);
+  background: var(--bg2); border: none; padding: 12px; border-radius: var(--r);
   box-shadow: inset 3px 3px 0 0 var(--border), 0 0 0 1px var(--gold-d);
+  min-width: 0;
 }
-.new-quest input::placeholder { color: var(--ink-dim); }
-.new-quest input:focus { outline: 2px solid var(--gold); }
+.field::placeholder, .new-quest input::placeholder, .searchbar input::placeholder { color: var(--ink-dim); }
+.field:focus, .new-quest input:focus, .searchbar input:focus { outline: 2px solid var(--gold); outline-offset: 0; }
+
+.new-quest { display: flex; gap: 8px; margin: 0 0 14px; }
+.new-quest input { flex: 1; }
+
+.searchbar { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; }
+.searchbar input { flex: 1; font-size: calc(11px * var(--fscale)); -webkit-appearance: none; appearance: none; }
 
 /* ===== Tabs (stenen tabletten) ===== */
 .tabs { display: flex; gap: 6px; margin: 0 0 14px; }
 .tab {
-  flex: 1; font-family: inherit; font-size: 9px; color: var(--ink-dim);
+  flex: 1; font-size: 9px; color: var(--ink-dim);
   background: linear-gradient(180deg, var(--stone), var(--bg2));
-  border: none; padding: 12px 4px; cursor: pointer;
+  border: none; padding: 13px 4px; cursor: pointer; min-height: 44px;
   box-shadow: inset -2px -2px 0 0 var(--border), 0 0 0 1px var(--border);
   white-space: nowrap;
 }
@@ -205,132 +228,304 @@ body {
   background: var(--border); padding: 1px 4px; margin-left: 2px;
 }
 
-/* ===== Lijst ===== */
+/* ===== Tips (backup, gebaren) ===== */
+.tip {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin: 0 0 12px; padding: 10px 12px; border-radius: var(--r);
+  background: var(--panel); color: var(--ink); font-size: calc(9px * var(--fscale));
+  line-height: 1.6; box-shadow: inset 0 0 0 1px var(--gold-d), 0 2px 0 0 var(--border);
+}
+.tip-msg { flex: 1; }
+.tip-actions { display: flex; gap: 6px; flex: none; }
+
+/* ===== Lijst, rijen en kaarten ===== */
 .list { flex: 1; padding: 0 0 28px; }
+
+.row {
+  position: relative; margin-bottom: 10px;
+  overflow: hidden; border-radius: var(--r);
+}
+/* Achtergrond die bij vegen tevoorschijn komt */
+.row-bg {
+  position: absolute; inset: 0; display: none;
+  align-items: stretch; justify-content: space-between;
+}
+.row.dir-left .row-bg, .row.dir-right .row-bg { display: flex; }
+.row.dir-left .row-bg  { background: var(--red); }
+.row.dir-right .row-bg { background: var(--green); }
+.act {
+  width: 108px; border: none; background: transparent; cursor: pointer;
+  color: var(--on-act); font-size: 10px; font-weight: bold;
+  display: flex; align-items: center; justify-content: center; padding: 0 8px;
+  transition: transform .15s ease;
+}
+.row.dir-left .act-right, .row.dir-right .act-left { visibility: hidden; }
+.row.armed .act { transform: scale(1.18); }
+.row.armed.dir-left .row-bg  { filter: brightness(1.15); }
+.row.armed.dir-right .row-bg { filter: brightness(1.15); }
+
+.card {
+  position: relative;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
 .quest {
   display: flex; align-items: stretch;
-  background: var(--panel); margin-bottom: 10px;
+  background: var(--panel); border-radius: var(--r);
   box-shadow:
     inset -3px -3px 0 0 var(--border),
     inset 3px 3px 0 0 rgba(255,255,255,0.04),
-    0 0 0 1px var(--gold-d);
+    inset 0 0 0 1px var(--gold-d);
+  touch-action: pan-y;
+  transition: transform .24s cubic-bezier(.2,.9,.3,1), background-color .2s;
+  cursor: pointer;
 }
-.quest .body { flex: 1; padding: 12px 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.quest .text { word-break: break-word; line-height: 1.7; cursor: text; font-size: calc(1em * var(--fscale)); }
-.quest .text:focus { outline: 2px dashed var(--gold); }
+.row.swiping .quest { transition: none; }
+.quest.pressed { background-color: var(--panel2); transition-delay: 0s, .12s; }
+
+.quest .body { flex: 1; padding: 12px 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.quest .text { word-break: break-word; line-height: 1.7; font-size: calc(1em * var(--fscale)); }
+.quest .text:focus-visible { outline-offset: 4px; }
 .quest.done .text { color: var(--ink-dim); text-decoration: line-through; }
+.meta { font-size: calc(8px * var(--fscale)); color: var(--ink-dim); letter-spacing: .5px; }
 
 .quest .actions {
-  display: flex; flex-direction: column; justify-content: center; gap: 4px;
-  padding: 6px; background: var(--panel2);
+  display: flex; flex-direction: column; justify-content: center;
+  padding: 4px; background: var(--panel2);
   box-shadow: inset 1px 0 0 0 var(--border);
+  border-radius: 0 var(--r) var(--r) 0;
 }
 .q-btn {
-  font-family: inherit; font-size: 13px; border: none; background: transparent;
-  color: var(--ink); padding: 6px 8px; cursor: pointer; line-height: 1;
+  font-size: 15px; border: none; background: transparent; cursor: pointer; line-height: 1;
+  min-width: 46px; min-height: 46px; display: grid; place-items: center;
 }
 .q-btn:active { transform: translate(1px,1px); }
 .q-btn.fwd  { color: var(--green); }
-.q-btn.back { color: var(--blue); }
-.q-btn.del  { color: var(--red); }
+
+/* Stappen op de kaart: hele regel is tikbaar */
+.subs { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+.sub {
+  display: flex; align-items: flex-start; gap: 8px; text-align: left;
+  border: none; background: transparent; cursor: pointer; padding: 5px 0; min-height: 32px;
+  color: var(--ink-dim); font-size: calc(0.92em * var(--fscale)); line-height: 1.5;
+}
+.sub-check { flex: none; font-size: 13px; line-height: 1.2; }
+.sub-text { flex: 1; word-break: break-word; }
+.sub.done .sub-check { color: var(--green); }
+.sub.done .sub-text { text-decoration: line-through; opacity: 0.65; }
 
 .empty {
   text-align: center; color: var(--ink-dim); font-size: calc(9px * var(--fscale));
   padding: 40px 20px; line-height: 2.2; white-space: pre-line;
 }
+.search-head {
+  margin: 14px 2px 8px; font-size: calc(9px * var(--fscale));
+  color: var(--gold); letter-spacing: 1px; text-transform: uppercase;
+}
+.search-head:first-child { margin-top: 0; }
 
-/* ===== Questline-kop (huis-banier) ===== */
+/* Net toegevoegd: even oplichten */
+.row.flash .quest { animation: flash .9s ease; }
+@keyframes flash { 0% { box-shadow: inset 0 0 0 2px var(--gold), 0 0 14px var(--gold); } 100% {} }
+
+/* Inklappen als een rij verdwijnt */
+.row.collapsing {
+  transition: height .17s ease, margin .17s ease, opacity .17s ease;
+  margin-bottom: 0; opacity: 0;
+}
+
+/* ===== Questline-vak: kop + quests samen omkaderd ===== */
+.ql-group {
+  margin-bottom: 12px;
+  background: var(--panel);
+  border: 1px solid var(--gold-d);
+  border-left: 3px solid var(--gold);
+  border-radius: var(--r);
+  box-shadow: 0 0 0 1px var(--border);
+  overflow: hidden;
+}
 .ql-header {
-  display: flex; align-items: center; gap: 8px;
-  margin: 18px 0 8px; padding: 7px 14px 7px 10px;
-  font-size: calc(10px * var(--fscale)); color: var(--ql, var(--gold));
-  background: linear-gradient(90deg, color-mix(in srgb, var(--ql, var(--gold)) 22%, var(--panel)), var(--panel) 80%);
-  border-left: 4px solid var(--ql, var(--gold));
-  box-shadow: 0 2px 0 0 var(--border), inset 0 0 0 1px var(--border);
-  clip-path: polygon(0 0, 100% 0, 96% 50%, 100% 100%, 0 100%);
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; min-height: 44px; cursor: pointer;
+  font-size: calc(10px * var(--fscale)); color: var(--gold);
   text-transform: uppercase; letter-spacing: 1px;
+  background: linear-gradient(90deg, rgba(232,185,35,0.16), transparent 85%);
+  touch-action: pan-y;
 }
-.ql-header:first-child { margin-top: 2px; }
-.ql-emoji {
-  flex: none; margin-right: 4px;
-  font-size: calc(15px * var(--fscale)); line-height: 1;
+.ql-header.pressed { background-color: var(--panel2); }
+.ql-emoji { flex: none; font-size: calc(15px * var(--fscale)); line-height: 1; }
+.ql-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ql-count {
+  flex: none; font-size: 9px; color: var(--ink-dim); letter-spacing: 0;
+  background: var(--border); padding: 1px 6px; border-radius: calc(var(--r) / 2);
 }
-.ql-name { flex: 1; }
+/* quests binnen het vak: plat, gescheiden door één dun lijntje */
+.ql-group .row { margin: 0; border-radius: 0; border-top: 1px solid var(--border); }
+.ql-group .quest { border-radius: 0; box-shadow: none; }
+.ql-group .quest .actions { border-radius: 0; }
 
-/* Pijltjes om een hele questline te verplaatsen (bewerkmodus). Extra ruimte
-   rechts, want de kop is daar schuin afgesneden. */
-.ql-move { flex: none; display: flex; gap: 2px; margin-right: 12px; }
-.ql-move .mv-btn { padding: 2px 5px; }
+/* ===== Slepen ===== */
+.lifted {
+  position: relative; z-index: 20;
+  transform: translateY(var(--dy, 0)) scale(1.025);
+  box-shadow: 0 14px 30px rgba(0,0,0,.65), 0 0 0 2px var(--gold);
+  transition: box-shadow .15s ease;
+  overflow: visible;
+}
+.ql-group .row.lifted { border-top-color: transparent; }
+.lifted.settling { transition: transform .17s ease, box-shadow .17s ease; box-shadow: none; }
+.shifting { transition: transform .2s cubic-bezier(.2,.9,.3,1); }
+.ql-group.drag-inside { overflow: visible; }
+body.dragging, body.dragging * { cursor: grabbing !important; }
 
-/* Datumregel boven het lijstje van vandaag */
+/* ===== Vandaag ===== */
 .daily-date {
-  margin: 12px 2px 2px; text-align: center;
+  margin: 4px 2px 12px; text-align: center;
   font-size: calc(10px * var(--fscale)); letter-spacing: 1px;
   color: var(--ink-dim); text-transform: uppercase;
 }
 
-/* ===== Menu ===== */
-.menu {
-  position: fixed; inset: 0; background: rgba(0,0,0,0.78);
-  display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 60;
+/* ===== Onderbalk ===== */
+.bottomnav {
+  position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); z-index: 30;
+  width: 100%; max-width: 640px;
+  display: flex; gap: 4px;
+  padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, var(--stone), var(--bg));
+  box-shadow: 0 -3px 0 0 var(--border), inset 0 3px 0 0 var(--gold-d);
 }
-.menu.hidden { display: none; }
-.menu-panel { background: var(--panel); padding: 22px; width: 100%; max-width: 340px; }
-.pixel-frame {
-  box-shadow:
-    inset -4px -4px 0 0 var(--border),
-    inset 4px 4px 0 0 rgba(255,255,255,0.05),
-    0 0 0 3px var(--gold-d), 0 0 0 6px var(--border);
+.navbtn {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  font-size: 8px; color: var(--ink-dim); border-radius: var(--r);
+  background: transparent; border: none; cursor: pointer; padding: 8px 2px; min-height: 52px;
 }
-.menu-title {
-  color: var(--gold); font-size: 14px; margin: 0 0 16px; text-align: center;
-  text-shadow: 2px 2px 0 var(--shadow);
+.navbtn .navico { font-size: 17px; line-height: 1; filter: grayscale(0.4) opacity(0.7); }
+.navbtn.active { color: var(--gold); background: var(--panel); box-shadow: inset 0 0 0 1px var(--gold-d); }
+.navbtn.active .navico { filter: none; }
+.navbtn:active { transform: translateY(1px); }
+.navcount:not(:empty) {
+  display: inline-block; margin-left: 3px; padding: 0 4px; min-width: 14px;
+  background: var(--gold-d); color: var(--bg); border-radius: 6px; line-height: 1.6;
 }
-.menu-hint { font-size: 8px; color: var(--ink-dim); line-height: 2; margin: 8px 0 0; }
 
-/* ===== Questline-beheer ===== */
-.ql-manager {
-  display: flex; flex-direction: column; gap: 14px;
-  max-height: 56vh; overflow-y: auto; margin-bottom: 12px;
+/* ===== Paneel (van onderen) ===== */
+.sheet { position: fixed; inset: 0; z-index: 70; }
+.sheet-backdrop {
+  position: absolute; inset: 0; background: rgba(0,0,0,.66);
+  opacity: 0; transition: opacity .24s ease;
 }
-.ql-row {
-  display: flex; flex-direction: column; gap: 8px;
-  border-left: 4px solid var(--gold); padding-left: 8px;
+.sheet.open .sheet-backdrop { opacity: 1; }
+.sheet-panel {
+  position: absolute; left: 50%; bottom: var(--kb, 0px);
+  width: 100%; max-width: 640px;
+  max-height: calc(var(--vvh, 100dvh) - 32px);
+  display: flex; flex-direction: column;
+  background: var(--panel);
+  border-radius: calc(var(--r) * 1.6) calc(var(--r) * 1.6) 0 0;
+  box-shadow: 0 -3px 0 0 var(--gold-d), 0 -6px 0 0 var(--border), 0 -12px 40px rgba(0,0,0,.6);
+  transform: translate(-50%, 105%);
+  transition: transform .28s cubic-bezier(.2,.9,.3,1);
+  padding-bottom: env(safe-area-inset-bottom);
+  outline: none;
 }
-.ql-title-input {
-  font-family: inherit; font-size: 11px; color: var(--ink);
-  background: var(--bg2); border: none; padding: 10px;
-  box-shadow: inset 3px 3px 0 0 var(--border), 0 0 0 1px var(--gold-d);
+.sheet.open .sheet-panel { transform: translate(-50%, 0); }
+.sheet-panel.dragging { transition: none; }
+.sheet-grab { flex: none; padding: 10px 0 4px; display: flex; justify-content: center; touch-action: none; cursor: grab; }
+.sheet-grab::before { content: ""; width: 44px; height: 5px; background: var(--gold-d); border-radius: 3px; }
+.sheet-body {
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding: 2px 18px 18px;
 }
-.ql-title-input:focus { outline: 2px solid var(--gold); }
+.sh-title {
+  margin: 4px 0 14px; text-align: center; color: var(--gold); font-size: 13px;
+  text-shadow: 2px 2px 0 var(--shadow); touch-action: none;
+}
+.sh-label {
+  display: flex; justify-content: space-between; align-items: baseline;
+  margin: 16px 0 8px; font-size: 9px; color: var(--gold);
+  text-transform: uppercase; letter-spacing: 1px;
+}
+.sh-extra { color: var(--ink-dim); text-transform: none; letter-spacing: 0; }
+.sh-hint { font-size: 8px; color: var(--ink-dim); line-height: 2; margin: 8px 0 0; }
+.sh-quote { margin: 0 0 6px; font-size: calc(1em * var(--fscale)); line-height: 1.7; }
+.sh-text {
+  display: block; width: 100%; resize: none; overflow: hidden;
+  font-size: calc(1em * var(--fscale)); line-height: 1.6;
+}
+.sh-foot { display: flex; gap: 8px; margin-top: 18px; }
+.sh-foot .pixel-btn { flex: 1; }
+.sh-add { display: flex; gap: 8px; margin-top: 8px; }
+.sheet-body > .pixel-btn.wide { margin: 16px 0 0; }
+.sheet-body > .pixel-btn.wide + .pixel-btn.wide { margin-top: 10px; }
+.sh-add .field { flex: 1; }
 
-.ql-sigrow { display: flex; gap: 8px; align-items: center; }
-.ql-emoji-input {
-  width: 72px; text-align: center; font-size: 20px; line-height: 1;
-  font-family: inherit; color: var(--ink); background: var(--bg2); border: none; padding: 8px;
-  box-shadow: inset 3px 3px 0 0 var(--border), 0 0 0 1px var(--gold-d);
+/* Status-keuze */
+.seg { display: flex; gap: 6px; }
+.seg-btn {
+  flex: 1; min-height: 44px; font-size: 9px; color: var(--ink-dim); cursor: pointer;
+  background: var(--stone); border: none; border-radius: var(--r); padding: 8px 4px;
+  box-shadow: inset -2px -2px 0 0 var(--border), 0 0 0 1px var(--border);
 }
-.ql-emoji-input:focus { outline: 2px solid var(--gold); }
-.ql-sigrow .pixel-btn.small { font-size: 10px; }
-[data-theme="oblivion"] .ql-emoji-input { border-radius: 7px; }
+.seg-btn.sel { color: var(--gold); background: var(--stone2); box-shadow: inset 0 0 0 2px var(--gold); }
 
-.ql-picker { display: flex; flex-wrap: wrap; gap: 6px; }
-.sig-swatch {
-  width: 34px; height: 34px; flex: none;
-  display: flex; align-items: center; justify-content: center;
-  background: var(--stone2); border: none; cursor: pointer;
-  box-shadow: inset -2px -2px 0 0 var(--border), 0 0 0 1px var(--gold-d);
+/* Questline-keuze */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  min-height: 38px; padding: 8px 11px; font-size: 9px; cursor: pointer;
+  color: var(--ink); background: var(--stone2); border: none; border-radius: var(--r);
+  box-shadow: inset 0 0 0 1px var(--gold-d);
 }
-.sig-swatch:active { transform: translate(1px, 1px); }
-.sig-swatch.sel {
-  background: var(--stone);
-  box-shadow: inset -2px -2px 0 0 var(--border), 0 0 0 2px var(--gold);
+.chip.sel { color: var(--gold); background: var(--stone); box-shadow: inset 0 0 0 2px var(--gold); }
+.chip.new { color: var(--green); }
+
+/* Stappen in het paneel */
+.steps { display: flex; flex-direction: column; gap: 6px; }
+.step { display: flex; align-items: center; gap: 6px; }
+.step-check, .step-del {
+  flex: none; width: 40px; height: 40px; border: none; background: transparent; cursor: pointer;
+  font-size: 14px; color: var(--ink-dim);
 }
-.sig-swatch.emoji { font-size: 18px; line-height: 1; }
-.sig-swatch.none {
-  width: auto; padding: 0 8px; font-family: inherit; font-size: 8px; color: var(--ink-dim);
+.step.done .step-check { color: var(--green); }
+.step-del { color: var(--red); font-size: 12px; }
+.step-text { flex: 1; padding: 9px 10px; font-size: calc(10px * var(--fscale)); }
+.step.done .step-text { text-decoration: line-through; color: var(--ink-dim); }
+
+/* Questline bewerken */
+.ql-edit { display: flex; gap: 8px; }
+.ql-edit .field { flex: 1; }
+.ql-edit .ql-emoji-input { flex: none; width: 64px; text-align: center; font-size: 20px; padding: 6px; }
+
+/* Keuzelijsten (quests kiezen, questlines) */
+.pick-list { display: flex; flex-direction: column; gap: 6px; }
+.pick {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; text-align: left;
+  padding: 9px 12px; cursor: pointer; border: none; border-radius: var(--r);
+  background: var(--stone); color: var(--ink); font-size: calc(10px * var(--fscale)); line-height: 1.5;
+  box-shadow: inset 0 0 0 1px var(--border);
 }
-.sig-swatch.none.sel { color: var(--gold); }
+.pick.on { background: var(--stone2); box-shadow: inset 0 0 0 2px var(--gold); }
+.pick-ico { flex: none; width: 20px; text-align: center; color: var(--gold); font-size: 14px; }
+.pick-text { flex: 1; min-width: 0; word-break: break-word; }
+.pick-tag, .pick-n { flex: none; font-size: 8px; color: var(--ink-dim); max-width: 40%; text-align: right; }
+
+/* ===== Melding onderin ===== */
+.toast {
+  position: fixed; z-index: 75; left: 50%;
+  bottom: calc(78px + env(safe-area-inset-bottom));
+  width: calc(100% - 28px); max-width: 520px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 8px 8px 14px; min-height: 52px;
+  background: var(--stone2); color: var(--ink); font-size: 10px; border-radius: var(--r);
+  box-shadow: 0 0 0 2px var(--gold-d), 0 0 0 4px var(--border), 0 10px 26px rgba(0,0,0,.6);
+  transform: translate(-50%, 20px); opacity: 0;
+  transition: transform .22s cubic-bezier(.2,.9,.3,1), opacity .2s ease;
+}
+.toast.show { transform: translate(-50%, 0); opacity: 1; }
+.toast-msg { flex: 1; line-height: 1.5; }
+.toast-undo {
+  flex: none; min-height: 40px; padding: 8px 12px; border: none; cursor: pointer;
+  background: transparent; color: var(--gold); font-size: 10px; text-decoration: underline;
+}
+.toast-undo[hidden] { display: none; }
 
 /* ===== Quest voltooid! animatie ===== */
 .quest-complete {
@@ -376,7 +571,6 @@ body {
   0%   { transform: scale(.2); opacity: .9; }
   100% { transform: scale(1.7); opacity: 0; }
 }
-
 .qc-spark {
   position: absolute; color: var(--gold); font-size: 14px;
   top: 50%; left: 50%; opacity: 0;
@@ -392,27 +586,20 @@ body {
   100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.4); opacity: 0; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .quest-complete.show, .quest-complete.show .qc-card,
-  .quest-complete.show .qc-burst, .quest-complete.show .qc-spark { animation-duration: .01s; }
-}
-
 /* =====================================================================
-   OBLIVION-thema (Elder Scrolls IV menustijl): serif-font, afgeronde
+   OBLIVION-thema (Elder Scrolls IV-menustijl): serif-font, afgeronde
    goud-omrande panelen, perkament-tinten, geen pixel-look/scanlines.
    ===================================================================== */
 [data-theme="oblivion"] body {
   font-family: "Medieval", Georgia, "Times New Roman", serif;
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
-  image-rendering: auto;
   background-image:
     radial-gradient(130% 100% at 50% 0%, rgba(212,175,82,0.07), transparent 55%),
     radial-gradient(150% 130% at 50% 100%, #000 0%, transparent 60%);
 }
 [data-theme="oblivion"] .scanlines { display: none; }
 
-/* Banier -> plaquette */
 [data-theme="oblivion"] .banner {
   clip-path: none; border-radius: 9px;
   border-top: 2px solid var(--gold); border-bottom: 2px solid var(--gold-d);
@@ -420,34 +607,37 @@ body {
   box-shadow: inset 0 0 0 1px var(--gold-d), 0 3px 0 0 rgba(0,0,0,0.6);
 }
 [data-theme="oblivion"] .banner::before,
-[data-theme="oblivion"] .banner::after { content: "❖"; color: var(--gold); font-size: 13px; }
+[data-theme="oblivion"] .banner::after { content: "❖"; color: var(--gold); font-size: 11px; }
 [data-theme="oblivion"] .title {
-  font-size: 24px; letter-spacing: 1px; animation: none;
+  font-size: 21px; letter-spacing: 1px; animation: none;
   text-shadow: 0 0 10px rgba(212,175,82,0.45), 0 2px 3px #000;
 }
-
-/* Divider-ruit ronder */
 [data-theme="oblivion"] .divider::after { border-radius: 1px; }
 
-/* Knoppen */
-[data-theme="oblivion"] .pixel-btn {
-  border-radius: 7px;
+[data-theme="oblivion"] .pixel-btn,
+[data-theme="oblivion"] .icon-btn {
   background: linear-gradient(180deg, #2e2213, #1f1810);
   box-shadow: inset 0 0 0 1px var(--gold-d), 0 2px 0 0 rgba(0,0,0,0.55);
 }
 [data-theme="oblivion"] .pixel-btn:active { transform: translate(0, 2px); box-shadow: inset 0 0 0 1px var(--gold-d); }
-
-/* Invoervelden */
+[data-theme="oblivion"] .pixel-btn.on,
+[data-theme="oblivion"] .icon-btn.on { box-shadow: inset 0 0 0 2px var(--gold); }
+[data-theme="oblivion"] .pixel-btn,
+[data-theme="oblivion"] .field,
 [data-theme="oblivion"] .new-quest input,
-[data-theme="oblivion"] .ql-title-input {
-  border-radius: 7px; background: #14100a;
+[data-theme="oblivion"] .searchbar input { font-size: 14px; }
+[data-theme="oblivion"] .pixel-btn.small { font-size: 13px; }
+[data-theme="oblivion"] .field,
+[data-theme="oblivion"] .new-quest input,
+[data-theme="oblivion"] .searchbar input {
+  background: #14100a;
   box-shadow: inset 0 0 0 1px var(--gold-d), inset 0 2px 4px rgba(0,0,0,0.5);
 }
+[data-theme="oblivion"] .sh-text { font-size: calc(15px * var(--fscale)); }
 
-/* Tabs */
 [data-theme="oblivion"] .tabs { gap: 4px; }
 [data-theme="oblivion"] .tab {
-  font-size: 12px; border-radius: 7px 7px 0 0;
+  font-size: 13px; border-radius: 7px 7px 0 0;
   background: linear-gradient(180deg, #241a0f, #161009);
   box-shadow: inset 0 0 0 1px var(--gold-d);
 }
@@ -455,430 +645,62 @@ body {
   background: linear-gradient(180deg, #34270f, #241a0f);
   box-shadow: inset 0 0 0 1px var(--gold), inset 0 -3px 0 0 var(--gold);
 }
-[data-theme="oblivion"] .tab .count { border-radius: 3px; }
+[data-theme="oblivion"] .tab .count { border-radius: 3px; font-size: 11px; }
 
-/* Quests */
 [data-theme="oblivion"] .quest {
-  border-radius: 8px; overflow: hidden;
   background: linear-gradient(180deg, #251b10, #1b140b);
   box-shadow: inset 0 0 0 1px var(--gold-d), inset 0 0 16px rgba(0,0,0,0.45);
 }
+[data-theme="oblivion"] .quest.pressed { background: linear-gradient(180deg, #2f2314, #22190e); }
 [data-theme="oblivion"] .quest .text { line-height: 1.5; }
+[data-theme="oblivion"] .ql-group .quest { background: transparent; background-color: #1f180f; box-shadow: none; }
+[data-theme="oblivion"] .ql-group .quest.pressed { background-color: #2a2014; }
+[data-theme="oblivion"] .meta { font-size: calc(12px * var(--fscale)); letter-spacing: 0; }
+[data-theme="oblivion"] .act { font-size: 14px; }
 
-/* Questline-koppen */
+[data-theme="oblivion"] .ql-group { border-radius: 9px; }
 [data-theme="oblivion"] .ql-header {
-  clip-path: none; border-radius: 7px; font-size: calc(13px * var(--fscale));
-  text-transform: none; letter-spacing: 0.5px;
-  border-left: 4px solid var(--gold);
+  font-size: calc(14px * var(--fscale)); text-transform: none; letter-spacing: 0.5px;
   background: linear-gradient(90deg, rgba(212,175,82,0.16), transparent 80%);
-  box-shadow: inset 0 0 0 1px var(--gold-d);
 }
+[data-theme="oblivion"] .ql-count { font-size: 11px; }
 
-/* Menu's */
-[data-theme="oblivion"] .menu-panel {
-  border-radius: 11px;
-  box-shadow: inset 0 0 0 1px var(--gold), 0 0 0 2px var(--border), 0 10px 28px rgba(0,0,0,0.7);
+[data-theme="oblivion"] .empty,
+[data-theme="oblivion"] .tip { font-size: calc(13px * var(--fscale)); line-height: 1.6; }
+[data-theme="oblivion"] .search-head,
+[data-theme="oblivion"] .daily-date { font-size: calc(13px * var(--fscale)); text-transform: none; letter-spacing: .5px; }
+
+[data-theme="oblivion"] .navbtn { font-size: 12px; }
+[data-theme="oblivion"] .navcount:not(:empty) { font-size: 10px; }
+
+[data-theme="oblivion"] .sheet-panel {
+  background: linear-gradient(180deg, #251b10, #1b140b);
+  box-shadow: inset 0 1px 0 0 var(--gold), 0 -2px 0 0 var(--border), 0 -12px 40px rgba(0,0,0,.7);
 }
-[data-theme="oblivion"] .menu-title { font-size: 20px; }
-[data-theme="oblivion"] .menu-hint { font-size: 11px; line-height: 1.6; }
-[data-theme="oblivion"] .empty { font-size: calc(13px * var(--fscale)); }
+[data-theme="oblivion"] .sh-title { font-size: 20px; }
+[data-theme="oblivion"] .sh-label { font-size: 13px; text-transform: none; letter-spacing: .5px; }
+[data-theme="oblivion"] .sh-hint { font-size: 12px; line-height: 1.6; }
+[data-theme="oblivion"] .seg-btn,
+[data-theme="oblivion"] .chip { font-size: 13px; }
+[data-theme="oblivion"] .seg-btn { background: #1b140b; box-shadow: inset 0 0 0 1px var(--gold-d); }
+[data-theme="oblivion"] .seg-btn.sel { background: #34270f; box-shadow: inset 0 0 0 2px var(--gold); }
+[data-theme="oblivion"] .chip { background: #1b140b; }
+[data-theme="oblivion"] .chip.sel { background: #34270f; }
+[data-theme="oblivion"] .step-text { font-size: calc(14px * var(--fscale)); }
+[data-theme="oblivion"] .pick { background: #1b140b; box-shadow: inset 0 0 0 1px var(--gold-d); font-size: calc(14px * var(--fscale)); }
+[data-theme="oblivion"] .pick.on { background: #34270f; box-shadow: inset 0 0 0 2px var(--gold); }
+[data-theme="oblivion"] .pick-tag,
+[data-theme="oblivion"] .pick-n { font-size: 12px; }
 
-/* Sigil-swatches in beheer */
-[data-theme="oblivion"] .sig-swatch { border-radius: 7px; }
-[data-theme="oblivion"] .sig-swatch.none { font-size: 11px; }
+[data-theme="oblivion"] .toast { font-size: 14px; background: #2a2014; }
+[data-theme="oblivion"] .toast-undo { font-size: 14px; }
 
-/* Quest-voltooid pop-up */
 [data-theme="oblivion"] .qc-card { border-radius: 12px; box-shadow: inset 0 0 0 1px var(--gold), 0 0 0 2px var(--border), 0 0 28px rgba(212,175,82,0.5); }
 [data-theme="oblivion"] .qc-text { font-size: 26px; }
 [data-theme="oblivion"] .qc-sub { font-size: 12px; }
 
-/* Hoek-ornamenten iets warmer */
-[data-theme="oblivion"] .corner { border-color: var(--gold); }
-
-/* =====================================================================
-   PAGINA'S + ONDERBALK + JOURNAL + KARAKTER
-   ===================================================================== */
-.page.hidden { display: none; }
-
-/* ----- Onderbalk (wrapper: gereedschap + navigatie) ----- */
-.bottombar {
-  position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
-  width: 100%; max-width: 640px; z-index: 30;
+/* ===== Minder beweging als je dat zo hebt ingesteld ===== */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01s !important; transition-duration: .01s !important; }
+  .title { animation: none; }
 }
-.bottomnav {
-  display: flex; gap: 4px;
-  padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, var(--stone), var(--bg));
-  box-shadow: 0 -3px 0 0 var(--border), inset 0 3px 0 0 var(--gold-d);
-}
-/* subtiel gereedschapsbalkje, alleen op de Quests-pagina */
-.qtools { display: none; }
-body[data-page="quests"] .qtools {
-  display: flex; align-items: center; gap: 4px;
-  padding: 5px 10px; background: var(--bg2);
-  box-shadow: inset 0 2px 0 0 var(--border);
-}
-.tool {
-  font-family: inherit; font-size: 10px; color: var(--ink-dim);
-  background: transparent; border: none; cursor: pointer;
-  padding: 6px 8px; display: flex; align-items: center; gap: 4px;
-}
-.tool:active { transform: translateY(1px); }
-.tool.active { color: var(--gold); }
-#editBtn.tool { margin-left: auto; }
-.navbtn {
-  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
-  font-family: inherit; font-size: 8px; color: var(--ink-dim);
-  background: transparent; border: none; cursor: pointer; padding: 8px 2px;
-}
-.navbtn .navico { font-size: 17px; line-height: 1; filter: grayscale(0.4) opacity(0.7); }
-.navbtn.active { color: var(--gold); background: var(--panel); box-shadow: inset 0 0 0 1px var(--gold-d); }
-.navbtn.active .navico { filter: none; }
-.navbtn:active { transform: translateY(1px); }
-
-/* ----- Journal ----- */
-.journal-new textarea {
-  flex: 1; font-family: inherit; font-size: calc(1em * var(--fscale)); color: var(--ink);
-  background: var(--bg2); border: none; padding: 12px; resize: vertical; min-height: 52px;
-  line-height: 1.6;
-  box-shadow: inset 3px 3px 0 0 var(--border), 0 0 0 1px var(--gold-d);
-}
-.journal-new textarea::placeholder { color: var(--ink-dim); }
-.journal-new textarea:focus { outline: 2px solid var(--gold); }
-.journal-new .add { align-self: stretch; }
-
-.jentry {
-  background: var(--panel); margin-bottom: 10px; padding: 10px 12px;
-  box-shadow:
-    inset -3px -3px 0 0 var(--border), inset 3px 3px 0 0 rgba(255,255,255,0.04),
-    0 0 0 1px var(--gold-d);
-}
-.jdate {
-  display: flex; align-items: center; justify-content: space-between;
-  font-size: 8px; color: var(--gold); margin-bottom: 8px; letter-spacing: 0.5px;
-}
-.jdel { padding: 2px 6px; font-size: 12px; }
-.jtext {
-  font-size: calc(1em * var(--fscale)); line-height: 1.7;
-  white-space: pre-wrap; word-break: break-word; cursor: text;
-}
-.jtext:focus { outline: 2px dashed var(--gold); }
-
-/* ----- Karakter (heldenblad) ----- */
-.char-head { display: flex; gap: 12px; align-items: stretch; margin-bottom: 18px; }
-.char-emoji {
-  font-size: 32px; line-height: 1; flex: none;
-  background: var(--panel); border: none; cursor: pointer; padding: 8px 12px;
-  box-shadow: inset -3px -3px 0 0 var(--border), 0 0 0 1px var(--gold-d);
-}
-.char-names { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; justify-content: center; }
-.char-name, .char-title {
-  font-family: inherit; color: var(--ink); background: var(--bg2); border: none; padding: 10px;
-  box-shadow: inset 3px 3px 0 0 var(--border), 0 0 0 1px var(--gold-d);
-}
-.char-name { font-size: calc(13px * var(--fscale)); color: var(--gold); }
-.char-title { font-size: calc(10px * var(--fscale)); }
-.char-name::placeholder, .char-title::placeholder { color: var(--ink-dim); }
-.char-name:focus, .char-title:focus { outline: 2px solid var(--gold); }
-
-.char-sec { margin-bottom: 18px; }
-.char-sec-title {
-  font-size: calc(10px * var(--fscale)); color: var(--gold);
-  text-transform: uppercase; letter-spacing: 1px;
-  border-left: 4px solid var(--gold); padding: 5px 8px; margin-bottom: 8px;
-  background: linear-gradient(90deg, rgba(255,255,255,0.05), transparent);
-}
-.char-about {
-  width: 100%; font-family: inherit; font-size: calc(1em * var(--fscale)); line-height: 1.6;
-  color: var(--ink); background: var(--bg2); border: none; padding: 12px; resize: vertical;
-  box-shadow: inset 3px 3px 0 0 var(--border), 0 0 0 1px var(--gold-d);
-}
-.char-about::placeholder { color: var(--ink-dim); }
-.char-about:focus { outline: 2px solid var(--gold); }
-
-.char-list { display: flex; flex-direction: column; gap: 6px; }
-.char-item {
-  display: flex; align-items: center; gap: 6px; background: var(--panel); padding: 8px 10px;
-  box-shadow: inset -2px -2px 0 0 var(--border), 0 0 0 1px var(--gold-d);
-}
-.char-item-text {
-  flex: 1; font-size: calc(1em * var(--fscale)); line-height: 1.5;
-  word-break: break-word; cursor: text;
-}
-.char-item-text:focus { outline: 2px dashed var(--gold); }
-.char-add { display: flex; gap: 8px; margin-top: 2px; }
-.char-add input {
-  flex: 1; font-family: inherit; font-size: 11px; color: var(--ink); background: var(--bg2);
-  border: none; padding: 10px; box-shadow: inset 3px 3px 0 0 var(--border), 0 0 0 1px var(--gold-d);
-}
-.char-add input::placeholder { color: var(--ink-dim); }
-.char-add input:focus { outline: 2px solid var(--gold); }
-
-/* ----- Oblivion-afronding voor de nieuwe onderdelen ----- */
-[data-theme="oblivion"] .navbtn.active { border-radius: 8px; }
-[data-theme="oblivion"] .jentry,
-[data-theme="oblivion"] .char-emoji,
-[data-theme="oblivion"] .char-item { border-radius: 8px; }
-[data-theme="oblivion"] .journal-new textarea,
-[data-theme="oblivion"] .char-about,
-[data-theme="oblivion"] .char-name,
-[data-theme="oblivion"] .char-title,
-[data-theme="oblivion"] .char-add input { border-radius: 7px; }
-[data-theme="oblivion"] .char-sec-title { border-radius: 6px; text-transform: none; }
-
-/* =====================================================================
-   QUEST-ZOEKBALK + herorden/backup
-   ===================================================================== */
-/* extra ruimte onderaan op de Quests-pagina voor het gereedschapsbalkje */
-body[data-page="quests"] #app { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
-
-.searchbar { margin: 0 0 12px; }
-.searchbar.hidden { display: none; }
-.searchbar input {
-  width: 100%; font-family: inherit; font-size: calc(1em * var(--fscale)); color: var(--ink);
-  background: var(--bg2); border: none; padding: 12px;
-  box-shadow: inset 3px 3px 0 0 var(--border), 0 0 0 1px var(--gold-d);
-}
-.searchbar input::placeholder { color: var(--ink-dim); }
-.searchbar input:focus { outline: 2px solid var(--gold); }
-
-/* Herorden-pijltjes (modus Handmatig) */
-.q-move {
-  display: flex; flex-direction: column; justify-content: center; gap: 2px;
-  padding: 4px 6px; background: var(--panel2); box-shadow: inset -1px 0 0 0 var(--border);
-}
-.mv-btn {
-  font-family: inherit; font-size: 11px; line-height: 1; border: none;
-  background: transparent; color: var(--blue); cursor: pointer; padding: 6px 7px;
-}
-.mv-btn:disabled { color: var(--ink-dim); opacity: 0.3; cursor: default; }
-.mv-btn:active:not(:disabled) { transform: translateY(1px); }
-
-/* ===== Questline-vak: kop + quests samen omkaderd, minimale lijnen ===== */
-.ql-group {
-  margin-bottom: 12px;
-  background: var(--panel);
-  border-left: 3px solid var(--gold);
-  box-shadow: inset 0 0 0 1px var(--gold-d), 0 0 0 1px var(--border);
-  overflow: hidden;
-}
-/* kop zit bovenin het vak (geen eigen rand/notch meer) */
-.ql-group .ql-header {
-  margin: 0; border-radius: 0; border-left: 0; clip-path: none;
-  box-shadow: none; padding: 7px 12px;
-  background: linear-gradient(90deg, rgba(232,185,35,0.16), transparent 85%);
-}
-/* quests binnen het vak: plat, gescheiden door één dun lijntje */
-.ql-group .quest {
-  margin: 0; background: transparent;
-  box-shadow: none; border-top: 1px solid var(--border);
-}
-.ql-group .quest.dragging {
-  background: var(--panel2);
-  box-shadow: 0 0 0 2px var(--gold), 0 6px 16px rgba(0,0,0,0.55);
-}
-[data-theme="oblivion"] .ql-group { border-radius: 9px; }
-[data-theme="oblivion"] .ql-group .ql-header { border-radius: 0; }
-
-/* Backup-tip */
-.backup-tip {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  margin: 0 0 12px; padding: 10px 12px;
-  background: var(--panel); color: var(--ink); font-size: calc(9px * var(--fscale));
-  line-height: 1.5; box-shadow: inset 0 0 0 1px var(--gold-d), 0 2px 0 0 var(--border);
-}
-.backup-tip.hidden { display: none; }
-.bt-msg { flex: 1; }
-.bt-actions { display: flex; gap: 6px; flex: none; }
-.bt-actions .pixel-btn.small { font-size: 10px; }
-
-/* Oblivion-afronding */
-[data-theme="oblivion"] .searchbar input,
-[data-theme="oblivion"] .backup-tip { border-radius: 7px; }
-[data-theme="oblivion"] .q-move { border-radius: 8px 0 0 8px; }
-
-/* =====================================================================
-   SUBTAKEN (stappen binnen een quest)
-   ===================================================================== */
-.sub-prog {
-  font-size: calc(8px * var(--fscale)); color: var(--ink-dim);
-  margin-top: 4px; letter-spacing: 1px;
-}
-.subs { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
-.sub { display: flex; align-items: flex-start; gap: 8px; }
-.sub-check {
-  font-family: inherit; font-size: 13px; line-height: 1.4; flex: none;
-  border: none; background: transparent; color: var(--ink-dim);
-  cursor: pointer; padding: 2px 2px;
-}
-.sub.done .sub-check { color: var(--green); }
-.sub-text {
-  flex: 1; font-size: calc(0.92em * var(--fscale)); line-height: 1.5;
-  color: var(--ink-dim); word-break: break-word; cursor: text; padding: 2px 0;
-}
-.sub-text:focus { outline: 1px dashed var(--gold); color: var(--ink); }
-.sub.done .sub-text { text-decoration: line-through; opacity: 0.65; }
-.sub-del {
-  font-family: inherit; font-size: 11px; color: var(--red); flex: none;
-  border: none; background: transparent; cursor: pointer; padding: 2px 4px;
-}
-.sub-add { display: flex; gap: 6px; margin-top: 4px; }
-.sub-add input {
-  flex: 1; font-family: inherit; font-size: 10px; color: var(--ink);
-  background: var(--bg2); border: none; padding: 7px 8px;
-  box-shadow: inset 2px 2px 0 0 var(--border), 0 0 0 1px var(--gold-d);
-}
-.sub-add input:focus { outline: 2px solid var(--gold); }
-.sub-add button {
-  font-family: inherit; font-size: 14px; color: var(--green); flex: none;
-  border: none; background: transparent; cursor: pointer; padding: 0 8px;
-}
-
-/* Questline kiezen per quest (bewerkmodus) */
-.q-line { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
-.q-line-label { flex: none; font-size: calc(12px * var(--fscale)); line-height: 1; color: var(--ink-dim); }
-.q-line-select {
-  flex: 1; min-width: 0; font-family: inherit;
-  font-size: calc(9px * var(--fscale)); color: var(--ink);
-  background: var(--bg2); border: none; padding: 7px 8px; cursor: pointer;
-  box-shadow: inset 2px 2px 0 0 var(--border), 0 0 0 1px var(--gold-d);
-  -webkit-appearance: none; appearance: none;
-}
-.q-line-select:focus { outline: 2px solid var(--gold); }
-
-/* =====================================================================
-   STEMMING-KIEZER (journal)
-   ===================================================================== */
-.mood-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; align-items: center; }
-.mood-row.inline { margin: 8px 0 4px; }
-.mood-btn {
-  font-size: 18px; line-height: 1; border: none; cursor: pointer; padding: 6px 8px;
-  background: var(--stone2);
-  box-shadow: inset -2px -2px 0 0 var(--border), 0 0 0 1px var(--gold-d);
-  filter: grayscale(0.55) opacity(0.6);
-}
-.mood-btn.sel {
-  filter: none; background: var(--stone);
-  box-shadow: inset -2px -2px 0 0 var(--border), 0 0 0 2px var(--gold);
-}
-.mood-btn:active { transform: translate(1px, 1px); }
-.mood-clear {
-  font-family: inherit; font-size: 9px; color: var(--ink-dim);
-  border: none; background: transparent; cursor: pointer; padding: 0 6px; align-self: center;
-}
-/* stemming-badge in een entry */
-.jdate-left { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.jmood {
-  font-size: 15px; line-height: 1; border: none; background: transparent;
-  cursor: pointer; padding: 0; flex: none;
-}
-.jmood.empty { font-size: 11px; color: var(--ink-dim); }
-
-/* =====================================================================
-   KARAKTER — voorkeuren + Big Five-balkjes
-   ===================================================================== */
-.char-kv { display: flex; flex-direction: column; gap: 8px; }
-.char-kv-input {
-  font-family: inherit; font-size: calc(11px * var(--fscale)); color: var(--ink);
-  background: var(--bg2); border: none; padding: 10px;
-  box-shadow: inset 3px 3px 0 0 var(--border), 0 0 0 1px var(--gold-d);
-}
-.char-kv-input::placeholder { color: var(--ink-dim); }
-.char-kv-input:focus { outline: 2px solid var(--gold); }
-
-.char-bigfive { display: flex; flex-direction: column; gap: 10px; }
-.bf-row { display: flex; align-items: center; gap: 10px; }
-.bf-label { flex: none; width: 40%; font-size: calc(9px * var(--fscale)); color: var(--ink); line-height: 1.4; }
-.bf-bar { flex: 1; display: flex; gap: 3px; }
-.bf-seg {
-  flex: 1; height: 16px; border: none; cursor: pointer; padding: 0;
-  background: var(--bg2); box-shadow: inset 0 0 0 1px var(--border);
-}
-.bf-seg.on {
-  background: linear-gradient(180deg, var(--gold), var(--gold-d));
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-.bf-seg:active { transform: translateY(1px); }
-
-/* Oblivion-afronding nieuwe onderdelen */
-[data-theme="oblivion"] .mood-btn,
-[data-theme="oblivion"] .bf-seg,
-[data-theme="oblivion"] .char-kv-input,
-[data-theme="oblivion"] .sub-add input,
-[data-theme="oblivion"] .q-line-select { border-radius: 6px; }
-[data-theme="oblivion"] .bf-label { font-size: calc(12px * var(--fscale)); }
-
-/* =====================================================================
-   ANGSTLADDER (exposure-ladder)
-   ===================================================================== */
-.ladder-tools { display: flex; justify-content: flex-end; margin: -6px 0 12px; }
-.ladder-tools .tool { color: var(--ink-dim); }
-.ladder-tools .tool.active { color: var(--gold); }
-
-.rung {
-  background: var(--panel); margin-bottom: 10px;
-  box-shadow:
-    inset -3px -3px 0 0 var(--border), inset 3px 3px 0 0 rgba(255,255,255,0.04),
-    0 0 0 1px var(--gold-d);
-}
-.rung-top { display: flex; align-items: stretch; }
-.rung-num {
-  flex: none; width: 30px; display: flex; align-items: center; justify-content: center;
-  font-size: calc(11px * var(--fscale)); color: var(--gold);
-  background: var(--panel2); box-shadow: inset -1px 0 0 0 var(--border);
-}
-.rung-main { flex: 1; padding: 11px 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.rung-text {
-  word-break: break-word; line-height: 1.6; cursor: text;
-  font-size: calc(1em * var(--fscale));
-}
-.rung-text:focus { outline: 2px dashed var(--gold); }
-.rung-meta {
-  display: flex; align-items: center; gap: 8px;
-  background: transparent; border: none; cursor: pointer; padding: 0; text-align: left;
-}
-.rung-chev { font-size: 10px; color: var(--ink-dim); }
-
-.rung-actions {
-  display: flex; flex-direction: column; justify-content: center; gap: 4px;
-  padding: 6px; background: var(--panel2); box-shadow: inset 1px 0 0 0 var(--border);
-}
-.rung-did {
-  font-family: inherit; font-size: 15px; border: none; background: transparent;
-  color: var(--green); cursor: pointer; padding: 6px 9px; line-height: 1;
-}
-.rung-did:active { transform: translate(1px, 1px); }
-
-/* turfjes (groepjes van 5, vijfde streept de vier door) */
-.tally { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
-.tally-none { font-size: calc(8px * var(--fscale)); color: var(--ink-dim); font-style: italic; }
-.tally-group { position: relative; display: flex; gap: 3px; padding: 1px 0; }
-.tally-bar { width: 2px; height: 15px; background: var(--gold); display: block; }
-.tally-strike {
-  position: absolute; left: -3px; right: -3px; top: 50%;
-  height: 2px; background: var(--gold);
-  transform: rotate(-24deg);
-}
-.tally-count { font-size: calc(8px * var(--fscale)); color: var(--ink-dim); margin-left: 2px; }
-
-/* geschiedenis / reflecties */
-.rung-hist {
-  display: flex; flex-direction: column; gap: 8px;
-  padding: 4px 10px 12px; border-top: 1px solid var(--border);
-}
-.rlog { display: flex; flex-direction: column; gap: 4px; }
-.rlog-head {
-  display: flex; align-items: center; justify-content: space-between;
-  font-size: 8px; color: var(--gold); letter-spacing: 0.5px;
-}
-.rlog-del { padding: 2px 6px; font-size: 11px; }
-.rlog-note {
-  width: 100%; font-family: inherit; font-size: calc(0.95em * var(--fscale)); line-height: 1.6;
-  color: var(--ink); background: var(--bg2); border: none; padding: 9px; resize: vertical;
-  box-shadow: inset 2px 2px 0 0 var(--border), 0 0 0 1px var(--gold-d);
-}
-.rlog-note::placeholder { color: var(--ink-dim); }
-.rlog-note:focus { outline: 2px solid var(--gold); }
-
-[data-theme="oblivion"] .rung { border-radius: 8px; overflow: hidden; }
-[data-theme="oblivion"] .rlog-note { border-radius: 7px; }

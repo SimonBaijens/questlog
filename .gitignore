@@ -11,3 +11,6 @@ questlog.zip
 
 # Netlify (niet meer in gebruik, hosting loopt via GitHub Pages)
 .netlify/
+
+# Lokale Claude Code-instellingen (testserver e.d.)
+.claude/
