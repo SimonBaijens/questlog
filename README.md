@@ -1,6 +1,6 @@
 # QuestLog 🗡️
 
-Een minimalistische 8-bit fantasy **questlog / todolijst** als PWA. Werkt offline,
+Een minimalistische fantasy **questlog / todolijst** als PWA. Werkt offline,
 slaat alles lokaal op je toestel op, geen account, geen server.
 
 Live: https://simonbaijens.github.io/questlog/
@@ -25,7 +25,7 @@ Live: https://simonbaijens.github.io/questlog/
 - **Zoeken** (🔍) in alle drie de lijsten tegelijk, ook in stappen.
 - Tik op een **questline-kop** om hem te hernoemen, een emoji als sigil te kiezen, er een
   quest aan toe te voegen of hem op te heffen.
-- Menu (☰): thema (Oblivion, Westeros, Nightfall, Kingswood), tekstgrootte, geluid,
+- Menu (☰): tekstgrootte, geluid,
   questlines, backup maken en terugzetten, voltooide quests wissen.
 
 ## Op je iPhone zetten
@@ -55,12 +55,12 @@ Open dan http://localhost:8123
 | Bestand | Doel |
 |---|---|
 | `index.html` | de app |
-| `styles.css` | de vier thema's en alle opmaak |
+| `styles.css` | alle opmaak (Oblivion-stijl) |
 | `app.js` | questlogica, gebaren, panelen, opslag |
 | `manifest.webmanifest` | maakt het installeerbaar |
 | `sw.js` | offline service worker |
 | `icons/` | app-icoontjes |
-| `fonts/` | pixel-font (Press Start 2P) en MedievalSharp |
+| `fonts/` | MedievalSharp |
 
 ## Versiebeheer & publiceren (git + GitHub Pages)
 GitHub Pages serveert de `main`-branch rechtstreeks als website: **push je een commit, dan

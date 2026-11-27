@@ -19,7 +19,6 @@ const KEY = {
   sigils: "questlog.sigils",          // { questline-naam: emoji }
   daily: "questlog.daily",            // { day: "JJJJ-MM-DD", items: [...] }
   page: "questlog.page",
-  theme: "questlog.theme",
   fscale: "questlog.fscale",
   sound: "questlog.sound",
   lastExport: "questlog.lastexport",
@@ -27,9 +26,9 @@ const KEY = {
   snooze: "questlog.backupsnooze",
   gestureTip: "questlog.tip.gestures",
 };
-// Sleutels van verwijderde onderdelen (journal, karakter, angstladder en de
-// oude sorteerkeuze); worden bij het opstarten opgeruimd.
-const OUDE_KEYS = ["questlog.journal", "questlog.character", "questlog.ladder", "questlog.sort"];
+// Sleutels van verwijderde onderdelen (journal, karakter, angstladder, de
+// oude sorteerkeuze en de themakeuze); worden bij het opstarten opgeruimd.
+const OUDE_KEYS = ["questlog.journal", "questlog.character", "questlog.ladder", "questlog.sort", "questlog.theme"];
 
 const BACKUP_DAYS = 14;              // herinner na zoveel dagen zonder backup
 const STATUS_ORDER = ["open", "active", "done"];
@@ -40,14 +39,6 @@ const STATUS = {
 };
 const TAG_MAX = 24;                  // maximale lengte van een questline-naam
 const TEXT_MAX = 200;
-
-const THEMES = [
-  { id: "westeros",  name: "Westeros",  color: "#0e0b08" },
-  { id: "nightfall", name: "Nightfall", color: "#0d0820" },
-  { id: "kingswood", name: "Kingswood", color: "#08130d" },
-  { id: "oblivion",  name: "Oblivion",  color: "#0c0a07" },
-];
-const DEFAULT_THEME = "oblivion";
 
 const FONT_SIZES = [
   { id: "s",  name: "Klein",       v: 0.85 },
@@ -1383,10 +1374,8 @@ function openPickSheet() {
 function openMenu() {
   openSheet(function build(root) {
     root.append(shTitle("Menu"));
-    const theme = THEMES.find((t) => t.id === currentTheme()) || THEMES[3];
     const fs = FONT_SIZES.find((f) => f.id === (lsRaw(KEY.fscale) || "m")) || FONT_SIZES[1];
     root.append(
-      btn("pixel-btn wide", `🎭 Thema: ${theme.name}`, () => { cycleTheme(); refreshSheet(); }),
       btn("pixel-btn wide", `🔠 Tekstgrootte: ${fs.name}`, () => { cycleFontSize(); refreshSheet(); }),
       btn("pixel-btn wide", `${soundOn ? "🔊" : "🔇"} Geluid: ${soundOn ? "aan" : "uit"}`, () => {
         soundOn = !soundOn;
@@ -1485,18 +1474,7 @@ function playFanfare() {
   } catch (e) { /* geen audio = geen probleem */ }
 }
 
-/* ---- Thema en tekstgrootte ---- */
-function currentTheme() { return document.documentElement.getAttribute("data-theme") || DEFAULT_THEME; }
-function applyTheme(id) {
-  const t = THEMES.find((x) => x.id === id) || THEMES.find((x) => x.id === DEFAULT_THEME);
-  document.documentElement.setAttribute("data-theme", t.id);
-  $('meta[name="theme-color"]').setAttribute("content", t.color);
-  lsSet(KEY.theme, t.id);
-}
-function cycleTheme() {
-  const i = THEMES.findIndex((x) => x.id === currentTheme());
-  applyTheme(THEMES[(i + 1) % THEMES.length].id);
-}
+/* ---- Tekstgrootte ---- */
 function applyFontSize(id) {
   const f = FONT_SIZES.find((x) => x.id === id) || FONT_SIZES[1];
   document.documentElement.style.setProperty("--fscale", f.v);
@@ -1518,7 +1496,6 @@ function backupPayload() {
     quests,
     daily: { day: dailyDay, items: daily },
     sigils,
-    theme: currentTheme(),
     fscale: lsRaw(KEY.fscale) || "m",
   };
 }
@@ -1583,7 +1560,6 @@ function importData(file) {
     normalizeOrder();
     if (nd) { daily = nd; dailyDay = typeof data.daily.day === "string" ? data.daily.day : todayKey(); }
     if (!Array.isArray(data) && data.sigils && typeof data.sigils === "object" && !Array.isArray(data.sigils)) sigils = data.sigils;
-    if (!Array.isArray(data) && typeof data.theme === "string") applyTheme(data.theme);
     if (!Array.isArray(data) && typeof data.fscale === "string") applyFontSize(data.fscale);
     rolloverDaily();
     saveAll();
@@ -1734,7 +1710,6 @@ if ("serviceWorker" in navigator) {
 }
 
 /* ---- Start ---- */
-applyTheme(lsRaw(KEY.theme) || DEFAULT_THEME);
 applyFontSize(lsRaw(KEY.fscale) || "m");
 soundOn = lsRaw(KEY.sound) !== "off";
 for (const k of OUDE_KEYS) { try { localStorage.removeItem(k); } catch (e) {} }

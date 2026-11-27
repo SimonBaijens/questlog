@@ -1,7 +1,7 @@
 # QuestLog: werkafspraken
 
 Statische PWA (geen build-stap, geen dependencies): `index.html`, `styles.css`, `app.js`,
-`sw.js`, `manifest.webmanifest`. Taal van de interface én van de code-commentaren: Nederlands.
+`sw.js`, `manifest.webmanifest`. Eén stijl: Oblivion (de andere thema's zijn in nov 2026 bewust verwijderd). Taal van de interface én van de code-commentaren: Nederlands.
 
 ## Harde regels
 - **De repo is publiek.** Nooit echte quests, namen of andere persoonlijke inhoud in de code,
