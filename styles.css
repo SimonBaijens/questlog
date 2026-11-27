@@ -49,6 +49,15 @@ body {
 
 .hidden { display: none !important; }
 
+/* iPhone (als app op het beginscherm): donkere strook achter klok en batterij,
+   zodat de lijst daar bij het scrollen niet onderdoor loopt */
+body::before {
+  content: ""; position: fixed; top: 0; left: 0; right: 0; z-index: 40;
+  height: env(safe-area-inset-top);
+  background: linear-gradient(180deg, var(--bg) 70%, transparent);
+  pointer-events: none;
+}
+
 button { font-family: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 
@@ -161,8 +170,9 @@ body[data-page="daily"] #searchBtn { visibility: hidden; }
 /* ===== Tabs ===== */
 .tabs { display: flex; gap: 4px; margin: 0 0 14px; }
 .tab {
-  flex: 1; font-size: 13px; color: var(--ink-dim);
-  border: none; padding: 11px 4px; cursor: pointer; min-height: 44px;
+  /* op een smal scherm (iPhone mini) iets kleiner, zodat ook "Voltooid 120" past */
+  flex: 1; min-width: 0; font-size: min(13px, 3.3vw); color: var(--ink-dim);
+  border: none; padding: 11px 2px; cursor: pointer; min-height: 44px;
   border-radius: 7px 7px 0 0; white-space: nowrap;
   background: linear-gradient(180deg, var(--stone), var(--bg2));
   box-shadow: inset 0 0 0 1px var(--gold-d);
@@ -173,8 +183,8 @@ body[data-page="daily"] #searchBtn { visibility: hidden; }
   box-shadow: inset 0 0 0 1px var(--gold), inset 0 -3px 0 0 var(--gold);
 }
 .tab .count {
-  display: inline-block; min-width: 16px; font-size: 11px; color: var(--ink);
-  background: var(--border); padding: 1px 4px; margin-left: 2px; border-radius: 3px;
+  display: inline-block; min-width: 16px; font-size: min(11px, 2.9vw); color: var(--ink);
+  background: var(--border); padding: 1px 3px; margin-left: 1px; border-radius: 3px;
 }
 
 /* ===== Tips (backup, gebaren) ===== */
@@ -361,7 +371,7 @@ body.dragging, body.dragging * { cursor: grabbing !important; }
 .sheet-panel {
   position: absolute; left: 50%; bottom: var(--kb, 0px);
   width: 100%; max-width: 640px;
-  max-height: calc(var(--vvh, 100dvh) - 32px);
+  max-height: calc(var(--vvh, 100dvh) - 24px - max(12px, env(safe-area-inset-top)));
   display: flex; flex-direction: column;
   background: linear-gradient(180deg, var(--card-a), var(--card-b));
   border-radius: 13px 13px 0 0;
