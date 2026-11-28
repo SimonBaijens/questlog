@@ -318,6 +318,49 @@ body[data-page="daily"] #searchBtn { visibility: hidden; }
 .ql-group .quest.pressed { background: var(--panel2); }
 .ql-group .quest .actions { border-radius: 0; }
 
+/* Inklapknop in de questline-kop */
+.ql-fold {
+  flex: none; width: 40px; height: 36px; margin: -6px -8px -6px -4px;
+  border: none; background: transparent; cursor: pointer;
+  color: var(--gold-d); font-size: 16px; line-height: 1;
+  transition: transform .2s ease;
+}
+.ql-group.closed .ql-fold { transform: rotate(-90deg); }
+.ql-group.closed .ql-header { background: linear-gradient(90deg, rgba(212,175,82,0.10), transparent 80%); }
+
+/* Questline-suggesties onder het invoerveld */
+.suggest { margin: -6px 0 14px; }
+.suggest .chip { min-height: 36px; }
+
+/* Herhalende quests die even slapen */
+.sleepers {
+  margin: 6px 0 12px; border-radius: 9px;
+  border: 1px dashed var(--gold-d); background: rgba(31,24,15,.6);
+}
+.sleep-head {
+  display: flex; align-items: center; justify-content: space-between; width: 100%;
+  min-height: 44px; padding: 8px 12px; border: none; background: transparent; cursor: pointer;
+  color: var(--ink-dim); font-size: calc(13px * var(--fscale));
+}
+.sleep-head .chev { color: var(--gold-d); transition: transform .2s ease; }
+.sleepers.closed .chev { transform: rotate(-90deg); }
+.sleeper {
+  display: flex; align-items: baseline; gap: 10px; width: 100%; min-height: 40px; text-align: left;
+  padding: 8px 12px; border: none; border-top: 1px solid var(--border); background: transparent;
+  cursor: pointer; color: var(--ink-dim); font-size: calc(13px * var(--fscale)); line-height: 1.4;
+}
+.sleeper-text { flex: 1; min-width: 0; word-break: break-word; }
+.sleeper-when { flex: none; color: var(--gold-d); font-size: calc(12px * var(--fscale)); }
+.sleep-note {
+  display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px 12px;
+  border-radius: var(--r); background: var(--card-b); box-shadow: inset 0 0 0 1px var(--gold-d);
+  font-size: 13px; color: var(--ink-dim); line-height: 1.5;
+}
+.sleep-note span { flex: 1; }
+.chips.days { margin-top: 8px; gap: 4px; }
+.chip.day { flex: 1; min-width: 0; padding: 8px 0; text-align: center; }
+select.field { -webkit-appearance: none; appearance: none; flex: 1; }
+
 /* ===== Slepen ===== */
 .lifted {
   position: relative; z-index: 20;

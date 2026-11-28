@@ -12,8 +12,14 @@ Statische PWA (geen build-stap, geen dependencies): `index.html`, `styles.css`, 
   - alle opslagsleutels beginnen met `questlog.`;
   - `sw.js` ruimt alleen caches op die met `questlog-` beginnen.
 - **Opslagformaat blijft achterwaarts leesbaar.** `questlog.v1` is een array van
-  `{ id, text, tag, status: "open"|"active"|"done", doneAt?, sub?: [{ id, text, done }] }`.
+  `{ id, text, tag, status: "open"|"active"|"done", doneAt?, sub?: [{ id, text, done }],
+  repeat?: { freq: "day"|"week"|"2week"|"month", wd?, md? }, until?: "JJJJ-MM-DD", lastCopy? }`.
+  Een herhalende quest met `until` "slaapt": hij staat niet in de lijsten (wel onder
+  *Komt terug*) en telt niet mee in `normalizeOrder`/tellers; `wakeRecurring()` haalt hem op
+  die dag terug naar Actief en op Vandaag.
   Vandaag: `questlog.daily` = `{ day, items: [{ id, text, done, questId?, prevStatus? }] }`.
+  Verder: `questlog.collapsed` (ingeklapte questlines) en `questlog.morning` (dag van het
+  laatste ochtendmoment).
   Import (`importData`) moet ook oude backups (v1 = kale array, v2/v3 met journal e.d.) blijven
   slikken; alles gaat door `sanitizeQuests` / `sanitizeDaily`.
 

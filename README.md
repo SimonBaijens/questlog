@@ -22,9 +22,16 @@ Live: https://simonbaijens.github.io/questlog/
 - **Vandaag**: je lijstje voor de dag. Zelf typen of met *Kies uit je quests* een quest
   erop zetten. Vink je een gekoppelde quest af, dan is de quest ook voltooid (en andersom).
   Op een nieuwe dag verdwijnt wat af is; de rest schuift mee.
+- **Ochtendmoment**: de eerste keer dat je de app op een nieuwe dag opent (vanaf 4 uur), vraagt
+  hij wat je vandaag oppakt en kun je met één tik quests op Vandaag zetten.
+- **Herhalende quests** (huishouden e.d.): in het paneel *Herhalen*: elke dag, elke week of
+  om de week op een gekozen dag, of elke maand. Afvinken zet een kopie in Voltooid; de quest
+  zelf staat onder *🔁 Komt terug* en verschijnt op de dag zelf weer in Actief én op Vandaag.
+- **Questline-suggesties**: typ `tu` en er verschijnt een knopje *🌳 Tuin*; zo ontstaan er geen
+  dubbele questlines door een tikfout.
 - **Zoeken** (🔍) in alle drie de lijsten tegelijk, ook in stappen.
 - Tik op een **questline-kop** om hem te hernoemen, een emoji als sigil te kiezen, er een
-  quest aan toe te voegen of hem op te heffen.
+  quest aan toe te voegen of hem op te heffen. Met ▾ klap je hem in of uit.
 - Menu (☰): tekstgrootte, geluid,
   questlines, backup maken en terugzetten, voltooide quests wissen.
 

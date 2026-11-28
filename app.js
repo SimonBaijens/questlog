@@ -25,6 +25,8 @@ const KEY = {
   firstUse: "questlog.firstuse",
   snooze: "questlog.backupsnooze",
   gestureTip: "questlog.tip.gestures",
+  collapsed: "questlog.collapsed",    // ingeklapte questlines
+  morning: "questlog.morning",        // dag waarop het ochtendmoment al getoond is
 };
 // Sleutels van verwijderde onderdelen (journal, karakter, angstladder, de
 // oude sorteerkeuze en de themakeuze); worden bij het opstarten opgeruimd.
@@ -89,6 +91,7 @@ let currentTab = "active";
 let currentPage = "quests";
 let searchQuery = "";
 let soundOn = true;
+let collapsed = new Set();  // namen van ingeklapte questlines
 
 function newId(prefix = "q") {
   return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -113,6 +116,12 @@ function sanitizeQuests(arr) {
         .filter((s) => s && typeof s.text === "string" && s.text.trim())
         .map((s) => ({ id: typeof s.id === "string" && s.id ? s.id : newId("s"), text: s.text.trim(), done: !!s.done }));
       if (sub.length) q.sub = sub;
+    }
+    const rep = sanitizeRepeat(x.repeat);
+    if (rep) {
+      q.repeat = rep;
+      if (typeof x.until === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.until)) q.until = x.until;
+      if (typeof x.lastCopy === "string") q.lastCopy = x.lastCopy;
     }
     seen.add(q.id);
     out.push(q);
@@ -144,7 +153,19 @@ function loadAll() {
   const d = lsJSON(KEY.daily, null);
   daily = d && Array.isArray(d.items) ? sanitizeDaily(d.items) : [];
   dailyDay = d && typeof d.day === "string" ? d.day : "";
-  rolloverDaily();
+  const c = lsJSON(KEY.collapsed, []);
+  collapsed = new Set(Array.isArray(c) ? c.filter((x) => typeof x === "string") : []);
+  newDay();
+}
+
+// Bij het openen (of terugkomen in de app): nieuwe dag? Dan Vandaag
+// opruimen en herhalende quests die vandaag weer aan de beurt zijn, terughalen.
+let lastWoke = [];      // wat er bij de laatste dagwissel terugkwam (voor het ochtendmoment)
+function newDay() {
+  const rolled = rolloverDaily();
+  const woke = wakeRecurring();
+  if (woke.length) lastWoke = woke;
+  return rolled || woke.length > 0;
 }
 
 let saveWarned = false;
@@ -166,7 +187,8 @@ function saveAll() { saveQuests(); saveSigils(); saveDaily(); }
 function normalizeOrder() {
   for (const status of STATUS_ORDER) {
     const idxs = [];
-    quests.forEach((q, i) => { if (q.status === status) idxs.push(i); });
+    // slapende herhalende quests tellen niet mee (die staan niet in de lijst)
+    quests.forEach((q, i) => { if (q.status === status && !q.until) idxs.push(i); });
     const blocks = new Map();
     for (const i of idxs) {
       const q = quests[i];
@@ -197,10 +219,11 @@ function restore(snap) {
   render();
 }
 // Voert fn uit en biedt daarna 5 seconden "ongedaan maken" aan.
+// msg mag ook een functie zijn; die wordt ná fn uitgerekend.
 function undoable(msg, fn) {
   const snap = snapshot();
   fn();
-  toast(msg, () => { restore(snap); toast("Hersteld"); });
+  toast(typeof msg === "function" ? msg() : msg, () => { restore(snap); toast("Hersteld"); });
 }
 
 /* ---- Questlines ---- */
@@ -254,6 +277,9 @@ function changeStatus(id, status) {
   if (pos < 0) return;
   const q = quests[pos];
   if (q.status === status) return;
+  if (status === "done" && q.until) return;                  // slaapt al: is al gedaan
+  if (status === "done" && q.repeat) { completeRecurring(q); return; }
+  if (q.until) wakeQuest(q);                                 // andere status = niet meer slapen
   quests.splice(pos, 1);
   q.status = status;
   if (status === "done") q.doneAt = Date.now();
@@ -266,16 +292,128 @@ function changeStatus(id, status) {
   if (dirty) saveDaily();
 }
 
+/* ---- Herhalende quests (huishoudklusjes e.d.) ----
+   repeat = { freq: "day"|"week"|"2week"|"month", wd?: 0-6 (zondag=0), md?: 1-31 }
+   Afvinken: een kopie gaat naar Voltooid, de quest zelf "slaapt" tot `until`
+   (JJJJ-MM-DD). Op die dag komt hij terug in Actief én op Vandaag. */
+const FREQS = {
+  day:   "Elke dag",
+  week:  "Elke week",
+  "2week": "Om de week",
+  month: "Elke maand",
+};
+const DAG_KORT = ["zo", "ma", "di", "wo", "do", "vr", "za"];
+
+function sanitizeRepeat(r) {
+  if (!r || typeof r !== "object" || !FREQS[r.freq]) return null;
+  const out = { freq: r.freq };
+  if (r.freq === "week" || r.freq === "2week") out.wd = Number.isInteger(r.wd) && r.wd >= 0 && r.wd <= 6 ? r.wd : new Date().getDay();
+  if (r.freq === "month") out.md = Number.isInteger(r.md) && r.md >= 1 && r.md <= 31 ? r.md : new Date().getDate();
+  return out;
+}
+
+function dateKey(d) {
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function parseKey(k) { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); }
+
+// Eerstvolgende keer ná vandaag.
+function nextDue(rep, from = new Date()) {
+  const d = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+  if (rep.freq === "day") { d.setDate(d.getDate() + 1); return dateKey(d); }
+  if (rep.freq === "week" || rep.freq === "2week") {
+    let add = (rep.wd - d.getDay() + 7) % 7 || 7;      // 1 t/m 7 dagen verder
+    if (rep.freq === "2week") add += 7;
+    d.setDate(d.getDate() + add);
+    return dateKey(d);
+  }
+  // maand: de md-de van deze of de volgende maand (de 31e wordt in korte maanden de laatste dag)
+  const inMonth = (y, m) => new Date(y, m, Math.min(rep.md, new Date(y, m + 1, 0).getDate()));
+  let c = inMonth(d.getFullYear(), d.getMonth());
+  if (c <= d) c = inMonth(d.getFullYear(), d.getMonth() + 1);
+  return dateKey(c);
+}
+
+function repeatLabel(rep) {
+  if (!rep) return "";
+  if (rep.freq === "week" || rep.freq === "2week") return `${FREQS[rep.freq].toLowerCase()} op ${DAGEN[rep.wd]}`;
+  if (rep.freq === "month") return `elke maand op de ${rep.md}e`;
+  return FREQS[rep.freq].toLowerCase();
+}
+function dueLabel(key) {
+  const d = parseKey(key);
+  const diff = Math.round((d - parseKey(todayKey())) / 86400000);
+  if (diff <= 0) return "vandaag";
+  if (diff === 1) return "morgen";
+  return `${DAG_KORT[d.getDay()]} ${d.getDate()} ${MAANDEN[d.getMonth()].slice(0, 3)}`;
+}
+
+// "morgen" / "op za 5 dec", voor in een zin
+function whenText(key) {
+  const l = dueLabel(key);
+  return l === "morgen" || l === "vandaag" ? l : "op " + l;
+}
+
+const isSleeping = (q) => !!q.until;
+
+function completeRecurring(q) {
+  // kopie naar Voltooid, als geschiedenis
+  const copy = { id: newId(), text: q.text, tag: q.tag, status: "done", doneAt: Date.now() };
+  if (q.sub) copy.sub = q.sub.map((s) => ({ ...s }));
+  insertQuest(copy);
+  q.lastCopy = copy.id;
+  q.until = nextDue(q.repeat);
+  if (q.sub) q.sub.forEach((s) => { s.done = false; });   // stappen weer open voor de volgende keer
+  saveQuests();
+  let dirty = false;
+  for (const it of daily) if (it.questId === q.id && !it.done) { it.done = true; dirty = true; }
+  if (dirty) saveDaily();
+}
+
+// Vóór de geplande dag toch terughalen (en de kopie in Voltooid ongedaan maken
+// als hij net is afgevinkt).
+function wakeQuest(q, { dropCopy = false } = {}) {
+  delete q.until;
+  if (dropCopy && q.lastCopy) quests = quests.filter((x) => x.id !== q.lastCopy);
+  delete q.lastCopy;
+  saveQuests();
+}
+
+// Alles wat vandaag (of eerder) weer aan de beurt is: terug in Actief en op Vandaag.
+function wakeRecurring() {
+  const today = todayKey();
+  const woke = [];
+  for (const q of quests.slice()) {
+    if (!q.until || q.until > today) continue;
+    delete q.until;
+    delete q.lastCopy;
+    if (q.status !== "active") {
+      quests.splice(quests.indexOf(q), 1);
+      q.status = "active";
+      insertQuest(q);
+    }
+    if (!isOnToday(q.id)) daily.push({ id: newId("d"), text: q.text, done: false, questId: q.id });
+    woke.push(q);
+  }
+  if (woke.length) { saveQuests(); saveDaily(); }
+  return woke;
+}
+
 function nextStatus(status) {
   return status === "open" ? "active" : status === "active" ? "done" : "active";
+}
+
+function doneMsg(id) {
+  const q = byId(id);
+  return q && q.until ? `Voltooid · komt ${whenText(q.until)} terug` : "Quest voltooid";
 }
 
 // Vooruit: Open -> Actief -> Voltooid. Een voltooide quest gaat terug naar Actief.
 function advanceQuest(id) {
   const q = byId(id);
-  if (!q) return;
+  if (!q || q.until) return;
   const next = nextStatus(q.status);
-  const msg = next === "done" ? "Quest voltooid" : q.status === "done" ? "Terug naar Actief" : "Naar Actief";
+  const msg = next === "done" ? () => doneMsg(id) : q.status === "done" ? "Terug naar Actief" : "Naar Actief";
   undoable(msg, () => changeStatus(id, next));
   render();
   if (next === "done") celebrate();
@@ -284,7 +422,7 @@ function advanceQuest(id) {
 function setStatusWithUndo(id, status) {
   const q = byId(id);
   if (!q || q.status === status) return;
-  undoable(status === "done" ? "Quest voltooid" : "Naar " + STATUS[status].label, () => changeStatus(id, status));
+  undoable(status === "done" ? () => doneMsg(id) : "Naar " + STATUS[status].label, () => changeStatus(id, status));
   render();
   if (status === "done") celebrate();
 }
@@ -422,14 +560,16 @@ function toggleDaily(id) {
   const q = it.questId ? byId(it.questId) : null;
   it.done = !it.done;
   if (q) {
-    if (it.done && q.status !== "done") { it.prevStatus = q.status; changeStatus(q.id, "done"); }
+    if (it.done && q.status !== "done" && !q.until) { it.prevStatus = q.status; changeStatus(q.id, "done"); }
+    else if (!it.done && q.until) wakeQuest(q, { dropCopy: true });        // herhalende quest toch niet gedaan
     else if (!it.done && q.status === "done") { const back = it.prevStatus || "active"; delete it.prevStatus; changeStatus(q.id, back); }
   }
   saveDaily();
   render();
   if (it.done) {
     celebrate();
-    toast(q ? "Gedaan, en de quest is voltooid" : "Gedaan", () => { restore(snap); toast("Hersteld"); });
+    const msg = !q ? "Gedaan" : q.until ? `Gedaan · komt ${whenText(q.until)} terug` : "Gedaan, en de quest is voltooid";
+    toast(msg, () => { restore(snap); toast("Hersteld"); });
   }
 }
 
@@ -473,7 +613,7 @@ function render() {
 function emptyEl(text) { return el("div", "empty", text); }
 
 function renderQuests() {
-  for (const s of STATUS_ORDER) $(`[data-count="${s}"]`).textContent = quests.filter((q) => q.status === s).length;
+  for (const s of STATUS_ORDER) $(`[data-count="${s}"]`).textContent = quests.filter((q) => q.status === s && !isSleeping(q)).length;
   $$(".tab").forEach((t) => {
     const on = !searchQuery && t.dataset.status === currentTab;
     t.classList.toggle("active", on);
@@ -482,16 +622,41 @@ function renderQuests() {
   listEl.innerHTML = "";
   if (searchQuery) { renderSearch(); return; }
 
-  let items = quests.filter((q) => q.status === currentTab);
+  let items = quests.filter((q) => q.status === currentTab && !isSleeping(q));
+  const sleepers = quests.filter((q) => q.status === currentTab && isSleeping(q));
   if (!items.length) {
     listEl.append(emptyEl(currentTab === "done"
       ? "Nog geen voltooide quests.\nGa een avontuur aan!"
-      : "Leeg. Voeg een nieuwe quest toe."));
-    return;
+      : sleepers.length ? "Alles gedaan voor nu." : "Leeg. Voeg een nieuwe quest toe."));
+  } else {
+    // Actief en Open: jouw eigen volgorde. Voltooid: nieuwste bovenaan.
+    if (currentTab === "done") items = items.slice().sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+    appendGrouped(listEl, items, true);
   }
-  // Actief en Open: jouw eigen volgorde. Voltooid: nieuwste bovenaan.
-  if (currentTab === "done") items = items.slice().sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
-  appendGrouped(listEl, items);
+  if (sleepers.length) listEl.append(sleepersBox(sleepers));
+}
+
+// Herhalende quests die even "slapen": onderaan, inklapbaar, gesorteerd op datum.
+function sleepersBox(sleepers) {
+  const box = el("div", "sleepers" + (collapsed.has("\u0000sleep") ? " closed" : ""));
+  const head = btn("sleep-head", null, () => toggleCollapsed("\u0000sleep"));
+  head.append(el("span", "sleep-title", `🔁 Komt terug · ${sleepers.length}`), el("span", "chev", "▾"));
+  head.setAttribute("aria-expanded", String(!collapsed.has("\u0000sleep")));
+  box.append(head);
+  if (!collapsed.has("\u0000sleep")) {
+    for (const q of sleepers.slice().sort((a, b) => a.until.localeCompare(b.until))) {
+      const r = btn("sleeper", null, () => openQuestSheet(q.id));
+      r.append(el("span", "sleeper-text", q.text), el("span", "sleeper-when", dueLabel(q.until)));
+      box.append(r);
+    }
+  }
+  return box;
+}
+
+function toggleCollapsed(key) {
+  if (collapsed.has(key)) collapsed.delete(key); else collapsed.add(key);
+  lsSet(KEY.collapsed, JSON.stringify([...collapsed]));
+  renderQuests();
 }
 
 function matchesSearch(q, s) {
@@ -516,22 +681,24 @@ function renderSearch() {
 }
 
 // Opeenvolgende quests met dezelfde questline komen samen in één vak.
-function appendGrouped(parent, items) {
+// Een vak kun je inklappen (niet in de zoekresultaten).
+function appendGrouped(parent, items, collapsible = false) {
   let i = 0;
   while (i < items.length) {
     const tag = items[i].tag;
     if (!tag) { parent.append(questRow(items[i++])); continue; }
     const members = [];
     while (i < items.length && items[i].tag === tag) members.push(items[i++]);
-    const group = el("div", "ql-group");
+    const closed = collapsible && collapsed.has(tag);
+    const group = el("div", "ql-group" + (closed ? " closed" : ""));
     group.dataset.tag = tag;
-    group.append(questlineHeader(tag, members.length));
-    for (const q of members) group.append(questRow(q));
+    group.append(questlineHeader(tag, members.length, collapsible, closed));
+    if (!closed) for (const q of members) group.append(questRow(q));
     parent.append(group);
   }
 }
 
-function questlineHeader(tag, n) {
+function questlineHeader(tag, n, collapsible, closed) {
   const h = el("div", "card ql-header");
   h.dataset.kind = "qlhead";
   h.dataset.tag = tag;
@@ -542,6 +709,11 @@ function questlineHeader(tag, n) {
   if (sig) h.append(el("span", "ql-emoji", sig));
   h.append(el("span", "ql-name", tag));
   h.append(el("span", "ql-count", String(n)));
+  if (collapsible) {
+    const c = btn("ql-fold", "▾", () => toggleCollapsed(tag), closed ? "Uitklappen" : "Inklappen");
+    c.setAttribute("aria-expanded", String(!closed));
+    h.append(c);
+  }
   return h;
 }
 
@@ -584,7 +756,8 @@ function questRow(q) {
   const meta = [];
   if (searchQuery && q.tag) meta.push((sigilFor(q.tag) || "🏳") + " " + q.tag);
   if (subs.length) meta.push(`◔ ${subs.filter((s) => s.done).length}/${subs.length}`);
-  if (q.status !== "done" && isOnToday(q.id)) meta.push("☀ vandaag");
+  if (q.repeat) meta.push("🔁 " + (q.until ? `komt ${whenText(q.until)} terug` : repeatLabel(q.repeat)));
+  if (q.status !== "done" && !q.until && isOnToday(q.id)) meta.push("☀ vandaag");
   if (meta.length) body.append(el("div", "meta", meta.join("   ·   ")));
 
   // Stappen kun je direct op de kaart afvinken (niet bij voltooide quests).
@@ -843,13 +1016,15 @@ function dragSpec(card) {
     return { kind: "daily", el: row, sibs: $$(":scope > .row", dailyListEl) };
   }
   if (searchQuery || currentTab === "done") return null;
+  // alleen quests en questline-vakken, niet het blokje "Komt terug"
+  const blocks = () => $$(":scope > .row, :scope > .ql-group", listEl);
   if (kind === "qlhead") {
-    return { kind: "blocks", el: card.closest(".ql-group"), sibs: [...listEl.children] };
+    return { kind: "blocks", el: card.closest(".ql-group"), sibs: blocks() };
   }
   const row = card.closest(".row");
   const group = row.parentElement.closest(".ql-group");
   if (group) return { kind: "quests", el: row, sibs: $$(":scope > .row", group), group };
-  return { kind: "blocks", el: row, sibs: [...listEl.children] };
+  return { kind: "blocks", el: row, sibs: blocks() };
 }
 
 function beginDrag() {
@@ -946,8 +1121,11 @@ function applyReorder(spec, from, to) {
   }
   // Elk buur-element staat voor één of meer quests: een rij voor één quest,
   // een vak voor de hele questline.
+  // (uit de gegevens, niet van het scherm: een ingeklapt vak toont zijn quests niet)
   const lists = spec.sibs.map((s) =>
-    s.classList.contains("ql-group") ? $$(":scope > .row", s).map((r) => r.dataset.id) : [s.dataset.id]);
+    s.classList.contains("ql-group")
+      ? quests.filter((q) => q.status === currentTab && !isSleeping(q) && q.tag === s.dataset.tag).map((q) => q.id)
+      : [s.dataset.id]);
   const before = lists.flat();
   const [moved] = lists.splice(from, 1);
   lists.splice(to, 0, moved);
@@ -1156,6 +1334,20 @@ function openQuestSheet(id) {
     // vaak doordat je net een knop aantikt, en die tik mag niet verloren gaan.
     root.append(growArea(q.text, "Wat moet er gebeuren?", (v) => editQuestText(id, v)));
 
+    // Herhalende quest die al gedaan is en "slaapt"
+    if (q.until) {
+      const sb = el("div", "sleep-note");
+      const u = parseKey(q.until);
+      sb.append(el("span", null, `🔁 Gedaan. Komt ${DAGEN[u.getDay()]} ${u.getDate()} ${MAANDEN[u.getMonth()]} terug.`));
+      sb.append(btn("pixel-btn small", "Nu terughalen", () => {
+        wakeQuest(q);
+        refreshSheet();
+        render();
+        toast("Terug in Actief");
+      }));
+      root.append(sb);
+    }
+
     // Status
     root.append(shLabel("Status"));
     const seg = el("div", "seg");
@@ -1214,8 +1406,51 @@ function openQuestSheet(id) {
     root.append(box);
     root.append(addForm("Stap toevoegen...", (v) => { addSubtask(id, v); refreshSheet(".sh-step-add input"); }, "sh-step-add"));
 
-    // Vandaag
+    // Herhalen
     if (q.status !== "done") {
+      const rep = q.repeat;
+      root.append(shLabel("Herhalen"));
+      const rc = el("div", "chips");
+      const setRep = (r) => {
+        if (r) q.repeat = sanitizeRepeat(r);
+        else { delete q.repeat; if (q.until) wakeQuest(q); }
+        saveQuests();
+        refreshSheet();
+      };
+      const freqChip = (label, freq) => {
+        const on = (rep ? rep.freq : "") === freq;
+        const c = btn("chip" + (on ? " sel" : ""), label, () => setRep(freq ? { freq, wd: rep?.wd, md: rep?.md } : null));
+        c.setAttribute("aria-pressed", String(on));
+        return c;
+      };
+      rc.append(freqChip("Nee", ""));
+      for (const f of Object.keys(FREQS)) rc.append(freqChip(FREQS[f], f));
+      root.append(rc);
+      if (rep && (rep.freq === "week" || rep.freq === "2week")) {
+        const wdc = el("div", "chips days");
+        for (const wd of [1, 2, 3, 4, 5, 6, 0]) {
+          const c = btn("chip day" + (rep.wd === wd ? " sel" : ""), DAG_KORT[wd], () => setRep({ ...rep, wd }), DAGEN[wd]);
+          c.setAttribute("aria-pressed", String(rep.wd === wd));
+          wdc.append(c);
+        }
+        root.append(wdc);
+      }
+      if (rep && rep.freq === "month") {
+        const row = el("div", "sh-add");
+        const sel = el("select", "field");
+        sel.setAttribute("aria-label", "Dag van de maand");
+        for (let d = 1; d <= 31; d++) { const o = el("option", null, `op de ${d}e`); o.value = d; if (d === rep.md) o.selected = true; sel.append(o); }
+        sel.addEventListener("change", () => setRep({ ...rep, md: Number(sel.value) }));
+        row.append(sel);
+        root.append(row);
+      }
+      if (rep && !q.until) {
+        root.append(el("p", "sh-hint", `Na afvinken komt hij ${whenText(nextDue(rep))} terug en staat hij dan meteen op Vandaag.`));
+      }
+    }
+
+    // Vandaag
+    if (q.status !== "done" && !q.until) {
       const on = isOnToday(id);
       root.append(btn("pixel-btn wide" + (on ? " on" : ""), on ? "☀ Staat op Vandaag  ·  eraf halen" : "☀ Op Vandaag zetten", () => {
         if (on) removeQuestFromToday(id); else addQuestToToday(id);
@@ -1341,12 +1576,21 @@ function openDailySheet(id) {
 }
 
 /* ---- Paneel: quests kiezen voor Vandaag ---- */
-function openPickSheet() {
+// morning: het ochtendmoment (eerste keer openen op een nieuwe dag).
+function openPickSheet({ morning = false, woke = [] } = {}) {
   openSheet(function build(root) {
-    root.append(shTitle("☀ Kies voor vandaag"));
+    if (morning) {
+      root.append(shTitle("☀ Goedemorgen"));
+      root.append(el("p", "sh-quote", dailyDateLabel().replace(/^./, (c) => c.toUpperCase()) + ". Wat pak je vandaag op?"));
+      if (woke.length) {
+        root.append(el("p", "sh-hint", "🔁 Weer aan de beurt, staat al op je lijstje: " + woke.map((q) => q.text).join(", ") + "."));
+      }
+    } else {
+      root.append(shTitle("☀ Kies voor vandaag"));
+    }
     root.append(el("p", "sh-hint", "Tik om een quest op je lijstje voor vandaag te zetten (of er weer af te halen)."));
     for (const status of ["active", "open"]) {
-      const items = quests.filter((q) => q.status === status);
+      const items = quests.filter((q) => q.status === status && !isSleeping(q));
       if (!items.length) continue;
       root.append(shLabel(`${STATUS[status].icon} ${STATUS[status].label}`));
       const box = el("div", "pick-list");
@@ -1365,9 +1609,26 @@ function openPickSheet() {
       root.append(box);
     }
     const foot = el("div", "sh-foot");
-    foot.append(btn("pixel-btn", "Klaar", closeSheet));
+    if (morning) {
+      foot.append(
+        btn("pixel-btn", "Later", closeSheet),
+        btn("pixel-btn", "☀ Naar Vandaag", () => { closeSheet(); showPage("daily"); }),
+      );
+    } else {
+      foot.append(btn("pixel-btn", "Klaar", closeSheet));
+    }
     root.append(foot);
   });
+}
+
+// Eén keer per dag, vanaf 4 uur 's ochtends, als er iets te kiezen valt.
+function maybeMorning(woke = []) {
+  const today = todayKey();
+  if (lsRaw(KEY.morning) === today || new Date().getHours() < 4) return;
+  if (!quests.some((q) => q.status !== "done" && !isSleeping(q))) return;
+  if (!sheetEl.classList.contains("hidden")) return;     // niet over een open paneel heen
+  lsSet(KEY.morning, today);
+  openPickSheet({ morning: true, woke });
 }
 
 /* ---- Paneel: menu ---- */
@@ -1561,7 +1822,7 @@ function importData(file) {
     if (nd) { daily = nd; dailyDay = typeof data.daily.day === "string" ? data.daily.day : todayKey(); }
     if (!Array.isArray(data) && data.sigils && typeof data.sigils === "object" && !Array.isArray(data.sigils)) sigils = data.sigils;
     if (!Array.isArray(data) && typeof data.fscale === "string") applyFontSize(data.fscale);
-    rolloverDaily();
+    newDay();
     saveAll();
     closeSheet();
     render();
@@ -1632,6 +1893,7 @@ $("#newForm").addEventListener("submit", (e) => {
   const q = addQuest(input.value);
   if (!q) return;
   input.value = "";
+  updateSuggest();
   if (searchQuery) closeSearch();
   if (currentTab !== q.status) currentTab = q.status;
   render();
@@ -1662,7 +1924,42 @@ $("#searchInput").addEventListener("input", (e) => {
 });
 
 $("#menuBtn").addEventListener("click", openMenu);
-$("#pickBtn").addEventListener("click", openPickSheet);
+$("#pickBtn").addEventListener("click", () => openPickSheet());
+
+/* ---- Questline-suggesties tijdens het typen ---- */
+// "tu" -> knopje "🌳 Tuin"; tik erop en het invoerveld wordt "Tuin: ".
+// Zo ontstaan er geen dubbele questlines door een tikfout.
+const suggestEl = $("#qlSuggest");
+function updateSuggest() {
+  const v = $("#newInput").value;
+  suggestEl.innerHTML = "";
+  const colon = v.indexOf(":");
+  const typed = (colon >= 0 ? v.slice(0, colon) : v).trim().toLowerCase();
+  const lines = getQuestlines();
+  let hits = [];
+  if (typed && !(colon >= 0 && lines.some((t) => t.toLowerCase() === typed))) {
+    hits = lines.filter((t) => t.toLowerCase().startsWith(typed));
+    if (!hits.length && typed.length >= 3) hits = lines.filter((t) => t.toLowerCase().includes(typed));
+    if (colon < 0 && typed.includes(" ")) hits = [];          // je typt al een zin: geen questline-naam
+  }
+  for (const t of hits.slice(0, 4)) {
+    const c = btn("chip", (sigilFor(t) ? sigilFor(t) + " " : "") + t, () => {
+      const rest = colon >= 0 ? v.slice(colon + 1).trim() : "";
+      const inp = $("#newInput");
+      inp.value = t + ": " + rest;
+      inp.focus();
+      inp.setSelectionRange(inp.value.length, inp.value.length);
+      updateSuggest();
+    }, "Questline " + t);
+    // niet het toetsenbord laten verdwijnen bij het aantikken
+    c.addEventListener("pointerdown", (e) => e.preventDefault());
+    suggestEl.append(c);
+  }
+  suggestEl.classList.toggle("hidden", !hits.length);
+}
+$("#newInput").addEventListener("input", updateSuggest);
+$("#newInput").addEventListener("blur", () => setTimeout(() => suggestEl.classList.add("hidden"), 150));
+$("#newInput").addEventListener("focus", updateSuggest);
 
 $("#dailyForm").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -1696,8 +1993,9 @@ $("#gestureOk").addEventListener("click", () => {
 // Terug in de app (bv. de volgende ochtend): nieuwe dag? Dan Vandaag bijwerken.
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return;
-  if (rolloverDaily()) render();
+  if (newDay()) render();
   checkBackupReminder();
+  maybeMorning(lastWoke);
 });
 // Gewijzigd in een ander tabblad: opnieuw inlezen.
 window.addEventListener("storage", (e) => {
@@ -1718,4 +2016,5 @@ loadAll();
 showPage(lsRaw(KEY.page) || "quests");
 checkBackupReminder();
 maybeShowGestureTip();
+maybeMorning(lastWoke);
 if (window.matchMedia("(display-mode: standalone)").matches || navigator.standalone) askPersistentStorage();
