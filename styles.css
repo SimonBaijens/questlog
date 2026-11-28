@@ -328,9 +328,13 @@ body[data-page="daily"] #searchBtn { visibility: hidden; }
 .ql-group.closed .ql-fold { transform: rotate(-90deg); }
 .ql-group.closed .ql-header { background: linear-gradient(90deg, rgba(212,175,82,0.10), transparent 80%); }
 
-/* Questline-suggesties onder het invoerveld */
-.suggest { margin: -6px 0 14px; }
-.suggest .chip { min-height: 36px; }
+/* "+ Nieuwe quest" bovenaan */
+.new-btn {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: 100%; margin: 0 0 14px; min-height: 50px; font-size: 16px; color: var(--gold);
+}
+.new-btn .plus { font-size: 22px; line-height: 1; color: var(--green); }
+.pixel-btn.add-quest { color: var(--green); }
 
 /* Herhalende quests die even slapen */
 .sleepers {
@@ -357,8 +361,8 @@ body[data-page="daily"] #searchBtn { visibility: hidden; }
   font-size: 13px; color: var(--ink-dim); line-height: 1.5;
 }
 .sleep-note span { flex: 1; }
-.chips.days { margin-top: 8px; gap: 4px; }
-.chip.day { flex: 1; min-width: 0; padding: 8px 0; text-align: center; }
+.sub-chips { margin-top: 8px; gap: 4px; }
+.sub-chips .chip { flex: 1; min-width: 0; padding: 8px 2px; text-align: center; }
 select.field { -webkit-appearance: none; appearance: none; flex: 1; }
 
 /* ===== Slepen ===== */

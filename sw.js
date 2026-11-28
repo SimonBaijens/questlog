@@ -2,7 +2,7 @@
    Verhoog CACHE bij elke wijziging aan fonts of iconen. Voor de app-bestanden
    zelf hoeft dat niet (die komen altijd eerst van het net), maar het kan geen
    kwaad: dan wordt ook de offline-kopie meteen ververst. */
-const CACHE = "questlog-v28";
+const CACHE = "questlog-v29";
 const ASSETS = [
   "./",
   "index.html",

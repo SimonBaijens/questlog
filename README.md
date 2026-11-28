@@ -7,9 +7,11 @@ Live: https://simonbaijens.github.io/questlog/
 
 ## Wat het kan
 - Drie lijsten: **⚔ Actief**, **📜 Open**, **🏆 Voltooid**
-- **Questlines** (zoals Skyrim-guilds): typ `Tuin: heg snoeien` en de quest komt in het
-  vak *Tuin*. Een dubbele punt telt alleen mét spatie erachter, dus `Om 10:30 bellen`
-  blijft gewoon een quest. Een bestaande questline mag zonder spatie (`tuin:heg`).
+- **+ Nieuwe quest** opent een invulpaneel: tekst, questline (knopjes, of *+ nieuw*),
+  Actief of Open, herhalen en *Ook op Vandaag*.
+- **Questlines** (zoals Skyrim-guilds): kies er een in het paneel, of typ `Tuin: heg snoeien`.
+  Een dubbele punt telt alleen mét spatie erachter, dus `Om 10:30 bellen` blijft gewoon een
+  quest. Een bestaande questline mag zonder spatie (`tuin:heg`).
 - **Gebaren op een quest**
   - **tik**: paneel met tekst, status, questline, stappen, *Op Vandaag zetten* en verwijderen
   - **veeg naar rechts**: volgende stap (Open → Actief → Voltooid; bij Voltooid: terug)
@@ -24,11 +26,11 @@ Live: https://simonbaijens.github.io/questlog/
   Op een nieuwe dag verdwijnt wat af is; de rest schuift mee.
 - **Ochtendmoment**: de eerste keer dat je de app op een nieuwe dag opent (vanaf 4 uur), vraagt
   hij wat je vandaag oppakt en kun je met één tik quests op Vandaag zetten.
-- **Herhalende quests** (huishouden e.d.): in het paneel *Herhalen*: elke dag, elke week of
-  om de week op een gekozen dag, of elke maand. Afvinken zet een kopie in Voltooid; de quest
+- **Herhalende quests** (huishouden e.d.): in het paneel *Herhalen*: elke dag, werkdagen,
+  elke week of om de week op een gekozen dag, elke maand (op datum, de laatste dag, of
+  bijv. *de laatste vrijdag*), of elk jaar op een datum. Bij een nieuwe kies je of hij nu
+  begint of pas op de eerste geplande dag. Afvinken zet een kopie in Voltooid; de quest
   zelf staat onder *🔁 Komt terug* en verschijnt op de dag zelf weer in Actief én op Vandaag.
-- **Questline-suggesties**: typ `tu` en er verschijnt een knopje *🌳 Tuin*; zo ontstaan er geen
-  dubbele questlines door een tikfout.
 - **Zoeken** (🔍) in alle drie de lijsten tegelijk, ook in stappen.
 - Tik op een **questline-kop** om hem te hernoemen, een emoji als sigil te kiezen, er een
   quest aan toe te voegen of hem op te heffen. Met ▾ klap je hem in of uit.

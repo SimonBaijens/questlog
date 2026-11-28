@@ -293,23 +293,55 @@ function changeStatus(id, status) {
 }
 
 /* ---- Herhalende quests (huishoudklusjes e.d.) ----
-   repeat = { freq: "day"|"week"|"2week"|"month", wd?: 0-6 (zondag=0), md?: 1-31 }
+   repeat = { freq, ... }:
+     day                       elke dag
+     workday                   elke werkdag (ma t/m vr)
+     week / 2week   wd         elke (twee) week/weken op weekdag wd (zondag = 0)
+     month          md         op de md-de (md = -1: laatste dag van de maand)
+     month          nth, wd    op de nth-de weekdag (nth 1-4, of -1 = laatste)
+     year           mo, md     elk jaar op dag md van maand mo (0 = januari)
    Afvinken: een kopie gaat naar Voltooid, de quest zelf "slaapt" tot `until`
    (JJJJ-MM-DD). Op die dag komt hij terug in Actief én op Vandaag. */
 const FREQS = {
-  day:   "Elke dag",
-  week:  "Elke week",
+  day:     "Elke dag",
+  workday: "Werkdagen",
+  week:    "Elke week",
   "2week": "Om de week",
-  month: "Elke maand",
+  month:   "Elke maand",
+  year:    "Elk jaar",
 };
 const DAG_KORT = ["zo", "ma", "di", "wo", "do", "vr", "za"];
+const NTH = { 1: "eerste", 2: "tweede", 3: "derde", 4: "vierde", "-1": "laatste" };
 
 function sanitizeRepeat(r) {
   if (!r || typeof r !== "object" || !FREQS[r.freq]) return null;
+  const now = new Date();
+  const okWd = Number.isInteger(r.wd) && r.wd >= 0 && r.wd <= 6;
+  const okMd = Number.isInteger(r.md) && ((r.md >= 1 && r.md <= 31) || r.md === -1);
   const out = { freq: r.freq };
-  if (r.freq === "week" || r.freq === "2week") out.wd = Number.isInteger(r.wd) && r.wd >= 0 && r.wd <= 6 ? r.wd : new Date().getDay();
-  if (r.freq === "month") out.md = Number.isInteger(r.md) && r.md >= 1 && r.md <= 31 ? r.md : new Date().getDate();
+  if (r.freq === "week" || r.freq === "2week") out.wd = okWd ? r.wd : now.getDay();
+  if (r.freq === "month") {
+    if (NTH[r.nth] && r.nth !== undefined) { out.nth = Number(r.nth); out.wd = okWd ? r.wd : now.getDay(); }
+    else out.md = okMd ? r.md : now.getDate();
+  }
+  if (r.freq === "year") {
+    out.mo = Number.isInteger(r.mo) && r.mo >= 0 && r.mo <= 11 ? r.mo : now.getMonth();
+    out.md = okMd && r.md > 0 ? r.md : now.getDate();
+  }
   return out;
+}
+
+const monthLen = (y, m) => new Date(y, m + 1, 0).getDate();
+// De nth-de weekdag wd van een maand (nth = -1: de laatste).
+function nthWeekday(y, m, nth, wd) {
+  if (nth === -1) {
+    const last = new Date(y, m, monthLen(y, m));
+    last.setDate(last.getDate() - ((last.getDay() - wd + 7) % 7));
+    return last;
+  }
+  const first = new Date(y, m, 1);
+  const d = 1 + ((wd - first.getDay() + 7) % 7) + (nth - 1) * 7;
+  return d <= monthLen(y, m) ? new Date(y, m, d) : null;      // bv. geen 5e... (bestaat niet)
 }
 
 function dateKey(d) {
@@ -321,23 +353,51 @@ function parseKey(k) { const [y, m, d] = k.split("-").map(Number); return new Da
 function nextDue(rep, from = new Date()) {
   const d = new Date(from.getFullYear(), from.getMonth(), from.getDate());
   if (rep.freq === "day") { d.setDate(d.getDate() + 1); return dateKey(d); }
+  if (rep.freq === "workday") {
+    do d.setDate(d.getDate() + 1); while (d.getDay() === 0 || d.getDay() === 6);
+    return dateKey(d);
+  }
   if (rep.freq === "week" || rep.freq === "2week") {
     let add = (rep.wd - d.getDay() + 7) % 7 || 7;      // 1 t/m 7 dagen verder
     if (rep.freq === "2week") add += 7;
     d.setDate(d.getDate() + add);
     return dateKey(d);
   }
-  // maand: de md-de van deze of de volgende maand (de 31e wordt in korte maanden de laatste dag)
-  const inMonth = (y, m) => new Date(y, m, Math.min(rep.md, new Date(y, m + 1, 0).getDate()));
-  let c = inMonth(d.getFullYear(), d.getMonth());
-  if (c <= d) c = inMonth(d.getFullYear(), d.getMonth() + 1);
-  return dateKey(c);
+  if (rep.freq === "year") {
+    const inYear = (y) => new Date(y, rep.mo, Math.min(rep.md, monthLen(y, rep.mo)));
+    let c = inYear(d.getFullYear());
+    if (c <= d) c = inYear(d.getFullYear() + 1);
+    return dateKey(c);
+  }
+  // maand: de eerstvolgende keer in deze of een volgende maand
+  // (de 31e wordt in korte maanden de laatste dag)
+  const inMonth = (y, m) => {
+    if (rep.nth) return nthWeekday(y, m, rep.nth, rep.wd);
+    return new Date(y, m, rep.md === -1 ? monthLen(y, m) : Math.min(rep.md, monthLen(y, m)));
+  };
+  for (let i = 0; i < 14; i++) {
+    const c = inMonth(d.getFullYear(), d.getMonth() + i);
+    if (c && c > d) return dateKey(c);
+  }
+  d.setMonth(d.getMonth() + 1);
+  return dateKey(d);
+}
+
+// Eerste keer volgens het schema, vandaag meegerekend.
+function firstDue(rep) {
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  return nextDue(rep, y);
 }
 
 function repeatLabel(rep) {
   if (!rep) return "";
   if (rep.freq === "week" || rep.freq === "2week") return `${FREQS[rep.freq].toLowerCase()} op ${DAGEN[rep.wd]}`;
-  if (rep.freq === "month") return `elke maand op de ${rep.md}e`;
+  if (rep.freq === "month") {
+    if (rep.nth) return `elke ${NTH[rep.nth]} ${DAGEN[rep.wd]} van de maand`;
+    return rep.md === -1 ? "elke laatste dag van de maand" : `elke maand op de ${rep.md}e`;
+  }
+  if (rep.freq === "year") return `elk jaar op ${rep.md} ${MAANDEN[rep.mo]}`;
+  if (rep.freq === "workday") return "elke werkdag";
   return FREQS[rep.freq].toLowerCase();
 }
 function dueLabel(key) {
@@ -345,7 +405,8 @@ function dueLabel(key) {
   const diff = Math.round((d - parseKey(todayKey())) / 86400000);
   if (diff <= 0) return "vandaag";
   if (diff === 1) return "morgen";
-  return `${DAG_KORT[d.getDay()]} ${d.getDate()} ${MAANDEN[d.getMonth()].slice(0, 3)}`;
+  const MND = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
+  return `${DAG_KORT[d.getDay()]} ${d.getDate()} ${MND[d.getMonth()]}`;
 }
 
 // "morgen" / "op za 5 dec", voor in een zin
@@ -1408,45 +1469,12 @@ function openQuestSheet(id) {
 
     // Herhalen
     if (q.status !== "done") {
-      const rep = q.repeat;
-      root.append(shLabel("Herhalen"));
-      const rc = el("div", "chips");
-      const setRep = (r) => {
+      repeatPicker(root, q.repeat, (r) => {
         if (r) q.repeat = sanitizeRepeat(r);
         else { delete q.repeat; if (q.until) wakeQuest(q); }
         saveQuests();
         refreshSheet();
-      };
-      const freqChip = (label, freq) => {
-        const on = (rep ? rep.freq : "") === freq;
-        const c = btn("chip" + (on ? " sel" : ""), label, () => setRep(freq ? { freq, wd: rep?.wd, md: rep?.md } : null));
-        c.setAttribute("aria-pressed", String(on));
-        return c;
-      };
-      rc.append(freqChip("Nee", ""));
-      for (const f of Object.keys(FREQS)) rc.append(freqChip(FREQS[f], f));
-      root.append(rc);
-      if (rep && (rep.freq === "week" || rep.freq === "2week")) {
-        const wdc = el("div", "chips days");
-        for (const wd of [1, 2, 3, 4, 5, 6, 0]) {
-          const c = btn("chip day" + (rep.wd === wd ? " sel" : ""), DAG_KORT[wd], () => setRep({ ...rep, wd }), DAGEN[wd]);
-          c.setAttribute("aria-pressed", String(rep.wd === wd));
-          wdc.append(c);
-        }
-        root.append(wdc);
-      }
-      if (rep && rep.freq === "month") {
-        const row = el("div", "sh-add");
-        const sel = el("select", "field");
-        sel.setAttribute("aria-label", "Dag van de maand");
-        for (let d = 1; d <= 31; d++) { const o = el("option", null, `op de ${d}e`); o.value = d; if (d === rep.md) o.selected = true; sel.append(o); }
-        sel.addEventListener("change", () => setRep({ ...rep, md: Number(sel.value) }));
-        row.append(sel);
-        root.append(row);
-      }
-      if (rep && !q.until) {
-        root.append(el("p", "sh-hint", `Na afvinken komt hij ${whenText(nextDue(rep))} terug en staat hij dan meteen op Vandaag.`));
-      }
+      }, !q.until);
     }
 
     // Vandaag
@@ -1466,6 +1494,194 @@ function openQuestSheet(id) {
     );
     root.append(foot);
   });
+}
+
+/* ---- Herhalen kiezen (gedeeld door nieuw en bewerken) ---- */
+function repeatPicker(root, rep, onChange, showHint = true) {
+  root.append(shLabel("Herhalen"));
+  const rc = el("div", "chips");
+  const freqChip = (label, freq) => {
+    const on = (rep ? rep.freq : "") === freq;
+    const c = btn("chip" + (on ? " sel" : ""), label, () => onChange(freq ? { ...(rep || {}), freq } : null));
+    c.setAttribute("aria-pressed", String(on));
+    return c;
+  };
+  rc.append(freqChip("Nee", ""));
+  for (const f of Object.keys(FREQS)) rc.append(freqChip(FREQS[f], f));
+  root.append(rc);
+  // rij met keuzeknopjes; opts = [[label, waarde, uitleg?]]
+  const chipRow = (cls, opts, cur, set) => {
+    const r = el("div", "chips sub-chips " + cls);
+    for (const [label, val, title] of opts) {
+      const c = btn("chip" + (cur === val ? " sel" : ""), label, () => set(val), title);
+      c.setAttribute("aria-pressed", String(cur === val));
+      r.append(c);
+    }
+    root.append(r);
+  };
+  const weekdays = (cur, set) =>
+    chipRow("days", [1, 2, 3, 4, 5, 6, 0].map((wd) => [DAG_KORT[wd], wd, DAGEN[wd]]), cur, set);
+  // keuzelijst (native kiezer op de iPhone)
+  const select = (label, opts, cur, set) => {
+    const s = el("select", "field");
+    s.setAttribute("aria-label", label);
+    for (const [text, val] of opts) { const o = el("option", null, text); o.value = val; if (val === cur) o.selected = true; s.append(o); }
+    s.addEventListener("change", () => set(Number(s.value)));
+    return s;
+  };
+
+  if (rep && (rep.freq === "week" || rep.freq === "2week")) weekdays(rep.wd, (wd) => onChange({ ...rep, wd }));
+
+  if (rep && rep.freq === "month") {
+    const byWeekday = !!rep.nth;
+    chipRow("mode", [["Op datum", false], ["Op weekdag", true]], byWeekday, (v) => {
+      if (v) onChange({ freq: "month", nth: rep.nth || -1, wd: rep.wd ?? new Date().getDay() });
+      else onChange({ freq: "month", md: rep.md || new Date().getDate() });
+    });
+    if (byWeekday) {
+      chipRow("nth", [1, 2, 3, 4, -1].map((n) => [NTH[n], n]), rep.nth, (nth) => onChange({ ...rep, nth }));
+      weekdays(rep.wd, (wd) => onChange({ ...rep, wd }));
+    } else {
+      const row = el("div", "sh-add");
+      const days = [];
+      for (let d = 1; d <= 31; d++) days.push([`op de ${d}e`, d]);
+      days.push(["op de laatste dag", -1]);
+      row.append(select("Dag van de maand", days, rep.md, (md) => onChange({ ...rep, md })));
+      root.append(row);
+    }
+  }
+
+  if (rep && rep.freq === "year") {
+    const row = el("div", "sh-add");
+    const days = [];
+    for (let d = 1; d <= 31; d++) days.push([String(d), d]);
+    row.append(
+      select("Dag", days, rep.md, (md) => onChange({ ...rep, md })),
+      select("Maand", MAANDEN.map((m, i) => [m, i]), rep.mo, (mo) => onChange({ ...rep, mo })),
+    );
+    root.append(row);
+  }
+
+  if (rep && showHint) {
+    const lbl = repeatLabel(rep);
+    root.append(el("p", "sh-hint",
+      `${lbl.charAt(0).toUpperCase() + lbl.slice(1)}. Na afvinken komt hij ${whenText(nextDue(rep))} terug en staat hij dan meteen op Vandaag.`));
+  }
+}
+
+/* ---- Paneel: nieuwe quest ---- */
+// De "+" bovenin opent dit invulschermpje. tag: vooraf gekozen questline.
+function openNewQuestSheet({ tag = "" } = {}) {
+  const draft = {
+    text: "", tag,
+    status: currentTab === "done" ? "open" : currentTab,
+    repeat: null, startNow: null, today: false, newLine: false,
+  };
+  const submit = () => {
+    let text = draft.text.replace(/\s+/g, " ").trim();
+    let qtag = draft.tag;
+    if (!qtag) { const p = parseTag(text); qtag = p.tag; text = p.text; }   // "Tuin: heg" mag nog steeds
+    if (!text) { $(".sh-text", sheetBody)?.focus(); return; }
+    const q = { id: newId(), text: text.slice(0, TEXT_MAX), tag: qtag, status: draft.status };
+    if (draft.repeat) {
+      q.repeat = sanitizeRepeat(draft.repeat);
+      const first = firstDue(q.repeat);
+      if (!draft.startNow && first !== todayKey()) { q.status = "active"; q.until = first; }   // slaapt tot de eerste keer
+    }
+    insertQuest(q);
+    saveQuests();
+    if (draft.today && !q.until) addQuestToToday(q.id);
+    if (q.until) toast(`Ingepland · voor het eerst ${whenText(q.until)}`);
+    closeSheet();
+    if (searchQuery) closeSearch();
+    currentTab = q.status;
+    if (q.tag && collapsed.has(q.tag)) toggleCollapsed(q.tag);   // laat hem ook zien
+    render();
+    flash(q.id);
+    maybeShowGestureTip();
+  };
+
+  openSheet(function build(root) {
+    root.append(shTitle("Nieuwe quest"));
+    const ta = growArea(draft.text, "Wat moet er gebeuren?", () => {});
+    ta.addEventListener("input", () => { draft.text = ta.value; });
+    ta.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
+    root.append(ta);
+
+    // Questline
+    root.append(shLabel("Questline"));
+    const chips = el("div", "chips");
+    const pick = (label, t) => {
+      const c = btn("chip" + (draft.tag === t ? " sel" : ""), label, () => { draft.tag = t; draft.newLine = false; refreshSheet(); });
+      c.setAttribute("aria-pressed", String(draft.tag === t));
+      return c;
+    };
+    chips.append(pick("— los —", ""));
+    const lines = getQuestlines();
+    if (draft.tag && !lines.includes(draft.tag)) lines.push(draft.tag);   // net nieuw bedacht
+    for (const t of lines) chips.append(pick((sigilFor(t) ? sigilFor(t) + " " : "") + t, t));
+    if (!draft.newLine) chips.append(btn("chip new", "+ nieuw", () => { draft.newLine = true; refreshSheet(".sh-newline input"); }));
+    root.append(chips);
+    if (draft.newLine) {
+      root.append(addForm("Naam van de nieuwe questline", (v) => {
+        const name = cleanTag(v);
+        if (!name) return;
+        draft.tag = getQuestlines().find((t) => t.toLowerCase() === name.toLowerCase()) || name;
+        draft.newLine = false;
+        refreshSheet();
+      }, "sh-newline"));
+    }
+
+    // Status (alleen Actief of Open; voltooid toevoegen heeft weinig zin)
+    root.append(shLabel("Status"));
+    const seg = el("div", "seg");
+    for (const s of ["active", "open"]) {
+      const b = btn("seg-btn" + (draft.status === s ? " sel" : ""), `${STATUS[s].icon} ${STATUS[s].label}`, () => { draft.status = s; refreshSheet(); });
+      b.setAttribute("aria-pressed", String(draft.status === s));
+      seg.append(b);
+    }
+    root.append(seg);
+
+    repeatPicker(root, draft.repeat, (r) => {
+      draft.repeat = r ? sanitizeRepeat(r) : null;
+      draft.startNow = null;            // opnieuw bepalen bij het nieuwe schema
+      refreshSheet();
+    }, false);
+
+    // Herhalend: meteen beginnen, of pas op de eerste geplande dag?
+    if (draft.repeat) {
+      const first = firstDue(draft.repeat);
+      if (draft.startNow == null) draft.startNow = first === todayKey();
+      const lbl = repeatLabel(draft.repeat);
+      root.append(el("p", "sh-hint", lbl.charAt(0).toUpperCase() + lbl.slice(1) + "."));
+      if (first !== todayKey()) {
+        root.append(shLabel("Begin"));
+        const bc = el("div", "seg");
+        for (const [label, now] of [["Nu", true], ["Op " + dueLabel(first), false]]) {
+          const b = btn("seg-btn" + (draft.startNow === now ? " sel" : ""), label, () => { draft.startNow = now; refreshSheet(); });
+          b.setAttribute("aria-pressed", String(draft.startNow === now));
+          bc.append(b);
+        }
+        root.append(bc);
+      }
+    }
+
+    if (!draft.repeat || draft.startNow) {
+      root.append(btn("pixel-btn wide" + (draft.today ? " on" : ""), draft.today ? "☀ Ook op Vandaag  ✓" : "☀ Ook op Vandaag", () => {
+        draft.today = !draft.today;
+        refreshSheet();
+      }));
+    }
+
+    const foot = el("div", "sh-foot");
+    foot.append(
+      btn("pixel-btn", "Annuleren", closeSheet),
+      btn("pixel-btn add-quest", "+ Toevoegen", submit),
+    );
+    root.append(foot);
+  });
+  // toetsenbord meteen open (moet binnen de tik gebeuren, anders doet iOS het niet)
+  $(".sh-text", sheetBody)?.focus({ preventScroll: true });
 }
 
 /* ---- Paneel: een questline ---- */
@@ -1887,19 +2103,7 @@ function closeSearch() {
 /* ============================================================
    EVENTS
    ============================================================ */
-$("#newForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const input = $("#newInput");
-  const q = addQuest(input.value);
-  if (!q) return;
-  input.value = "";
-  updateSuggest();
-  if (searchQuery) closeSearch();
-  if (currentTab !== q.status) currentTab = q.status;
-  render();
-  flash(q.id);
-  maybeShowGestureTip();
-});
+$("#newBtn").addEventListener("click", () => openNewQuestSheet());
 
 $("#tabs").addEventListener("click", (e) => {
   const tab = e.target.closest(".tab");
@@ -1926,40 +2130,6 @@ $("#searchInput").addEventListener("input", (e) => {
 $("#menuBtn").addEventListener("click", openMenu);
 $("#pickBtn").addEventListener("click", () => openPickSheet());
 
-/* ---- Questline-suggesties tijdens het typen ---- */
-// "tu" -> knopje "🌳 Tuin"; tik erop en het invoerveld wordt "Tuin: ".
-// Zo ontstaan er geen dubbele questlines door een tikfout.
-const suggestEl = $("#qlSuggest");
-function updateSuggest() {
-  const v = $("#newInput").value;
-  suggestEl.innerHTML = "";
-  const colon = v.indexOf(":");
-  const typed = (colon >= 0 ? v.slice(0, colon) : v).trim().toLowerCase();
-  const lines = getQuestlines();
-  let hits = [];
-  if (typed && !(colon >= 0 && lines.some((t) => t.toLowerCase() === typed))) {
-    hits = lines.filter((t) => t.toLowerCase().startsWith(typed));
-    if (!hits.length && typed.length >= 3) hits = lines.filter((t) => t.toLowerCase().includes(typed));
-    if (colon < 0 && typed.includes(" ")) hits = [];          // je typt al een zin: geen questline-naam
-  }
-  for (const t of hits.slice(0, 4)) {
-    const c = btn("chip", (sigilFor(t) ? sigilFor(t) + " " : "") + t, () => {
-      const rest = colon >= 0 ? v.slice(colon + 1).trim() : "";
-      const inp = $("#newInput");
-      inp.value = t + ": " + rest;
-      inp.focus();
-      inp.setSelectionRange(inp.value.length, inp.value.length);
-      updateSuggest();
-    }, "Questline " + t);
-    // niet het toetsenbord laten verdwijnen bij het aantikken
-    c.addEventListener("pointerdown", (e) => e.preventDefault());
-    suggestEl.append(c);
-  }
-  suggestEl.classList.toggle("hidden", !hits.length);
-}
-$("#newInput").addEventListener("input", updateSuggest);
-$("#newInput").addEventListener("blur", () => setTimeout(() => suggestEl.classList.add("hidden"), 150));
-$("#newInput").addEventListener("focus", updateSuggest);
 
 $("#dailyForm").addEventListener("submit", (e) => {
   e.preventDefault();

@@ -13,7 +13,8 @@ Statische PWA (geen build-stap, geen dependencies): `index.html`, `styles.css`, 
   - `sw.js` ruimt alleen caches op die met `questlog-` beginnen.
 - **Opslagformaat blijft achterwaarts leesbaar.** `questlog.v1` is een array van
   `{ id, text, tag, status: "open"|"active"|"done", doneAt?, sub?: [{ id, text, done }],
-  repeat?: { freq: "day"|"week"|"2week"|"month", wd?, md? }, until?: "JJJJ-MM-DD", lastCopy? }`.
+  repeat?: { freq: "day"|"workday"|"week"|"2week"|"month"|"year", wd?, md?, nth?, mo? },
+  until?: "JJJJ-MM-DD", lastCopy? }` (zie het commentaar boven `FREQS` in app.js).
   Een herhalende quest met `until` "slaapt": hij staat niet in de lijsten (wel onder
   *Komt terug*) en telt niet mee in `normalizeOrder`/tellers; `wakeRecurring()` haalt hem op
   die dag terug naar Actief en op Vandaag.
